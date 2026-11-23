@@ -20,7 +20,7 @@ def test_archive_upgrade_before_benchmarks_table_is_created(tmp_path):
     try:
         config = migration_config(str(engine.url))
         command.stamp(config, 'c8d3e6f1a902')
-        command.upgrade(config, 'head')
+        command.upgrade(config, 'f8c4a291bd65')
         with engine.begin() as connection:
             assert not sa.inspect(connection).has_table('benchmarks')
             Benchmark.__table__.create(connection)
@@ -48,12 +48,12 @@ def migration_config(url=None):
     return config
 
 
-def test_archive_schema_upgrades_follow_the_existing_head():
+def test_archive_schema_upgrade_follows_v231_and_reaches_head():
     scripts = ScriptDirectory.from_config(migration_config())
-    assert scripts.get_heads() == ['f8c4a291bd65']
-    pending = list(scripts.iterate_revisions('head', 'c8d3e6f1a902'))
-    assert [step.revision for step in pending] == ['f8c4a291bd65']
-    assert pending[0].down_revision == 'c8d3e6f1a902'
+    assert len(scripts.get_heads()) == 1
+    assert scripts.get_revision('f8c4a291bd65').down_revision == 'c8d3e6f1a902'
+    pending = scripts.iterate_revisions('head', 'c8d3e6f1a902')
+    assert 'f8c4a291bd65' in {step.revision for step in pending}
 
 
 def test_alembic_upgrade_from_existing_c8_creates_archive_schema_only(tmp_path):
@@ -99,7 +99,7 @@ def test_alembic_upgrade_from_existing_c8_creates_archive_schema_only(tmp_path):
             column['name']
             for column in sa.inspect(connection).get_columns('benchmarks')
         }
-    command.upgrade(config, 'head')
+    command.upgrade(config, 'f8c4a291bd65')
     with engine.connect() as connection:
         inspector = sa.inspect(connection)
         assert (
@@ -139,7 +139,7 @@ def test_alembic_upgrade_from_existing_c8_creates_archive_schema_only(tmp_path):
             )
         ).one()
         assert policy == (1, 0, 0, False)
-    command.upgrade(config, 'head')
+    command.upgrade(config, 'f8c4a291bd65')
     with engine.connect() as connection:
         assert (
             connection.execute(
