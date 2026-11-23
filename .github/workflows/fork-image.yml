@@ -11,8 +11,9 @@
 # bucket.
 #
 # Builds run after each successful upstream sync, on pushes to the default
-# branch, and daily (which picks up UI fork changes). A build is skipped when
-# the backend and UI commits match what the published image was built from.
+# branch, and weekly on Mondays after the UI sync (which picks up UI fork
+# changes). A build is skipped when the backend and UI commits match what the
+# published image was built from.
 name: Fork image
 
 on:
@@ -22,7 +23,7 @@ on:
     workflows: ["Sync upstream"]
     types: [completed]
   schedule:
-    - cron: "40 4 * * *"
+    - cron: "40 4 * * 1"
   workflow_dispatch:
     inputs:
       force:
