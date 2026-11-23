@@ -46,7 +46,8 @@ gpustack start [OPTIONS]
 | `--insecure-tls`                            | `False`                                | GPUStack'in kendi HTTPS bağlantılarında (worker'dan sunucuya, sunucudan harici kimlik doğrulama IdP'sine) TLS doğrulamasını atlar. Sunucu sertifikasının başka şekilde doğrulanamadığı güvenilir ağlar içindir. |
 | `--bin-dir` değer                           | (boş)                                | Sürümlendirilmiş arka uç çalıştırılabilir dosyaları gibi ek ikili dosyaların saklanacağı dizin. |
 | `--pipx-path` değer                         | (boş)                                | Sürümlendirilmiş arka uçları yüklemek için kullanılan pipx çalıştırılabilir dosyasının yolu. |
-| `--system-default-container-registry` değer | `docker.io`                            | GPUStack'in sistem ve çıkarım imajlarını çekeceği varsayılan konteyner kayıt deposu.<br/>GPUStack'e ait tüm iş imajlarını `gpustack` ad alanında tutun; çok seviyeli bir ad alanı gerekiyorsa `gpustack` son seviye olarak kalmalıdır, örneğin `awesome.com/amazing-group/amazing-subgroup/gpustack`. Ardından bu bayrağı (veya sunucu/worker yapılandırma anahtarı `system_default_container_registry` ya da `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` ortam değişkenini) üst yola, örneğin `awesome.com/amazing-group/amazing-subgroup` değerine ayarlayın.<br/>İmajlar `gpustack` ad alanında kalamıyorsa (örneğin `gpustack-ai` kullanılıyorsa), `--image-repo` ve `--benchmark-image-repo` değerlerini buna göre değiştirin. |
+| `--system-default-container-registry` değer | `docker.io`                            | GPUStack'in sistem ve çıkarım imajlarını çekeceği varsayılan konteyner kayıt deposu.<br/>GPUStack'e ait tüm iş imajlarını `gpustack` ad alanında tutun; çok seviyeli bir ad alanı gerekiyorsa `gpustack` son seviye olarak kalmalıdır, örneğin `awesome.com/amazing-group/amazing-subgroup/gpustack`. Ardından bu bayrağı (veya sunucu/worker yapılandırma anahtarı `system_default_container_registry` ya da `GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY` ortam değişkenini) üst yola, örneğin `awesome.com/amazing-group/amazing-subgroup` değerine ayarlayın.<br/>Varsayılan GPUStack worker, runner ve runtime imajlarını başka bir ad alanına taşımak için sunucu/worker yapılandırma anahtarı `container_namespace` değerini ayarlayın. `--image-repo` ve `--benchmark-image-repo` seçeneklerini belirli depoları geçersiz kılmak için kullanın. |
+| `--container-namespace` değer               | (boş)                                | GPUStack çalışan, çalıştırıcı, çalışma zamanı, kıyaslama ve önbellek hizmeti imajları için varsayılan ad alanı. `container_namespace` yapılandırma anahtarı veya `GPUSTACK_CONTAINER_NAMESPACE` ortam değişkeniyle de ayarlanabilir. |
 | `--image-repo` değer                        | `gpustack/gpustack`                    | GPUStack konteyneri için varsayılan imaj deposunu geçersiz kılar. Değere etiket eklemeyin; GPUStack sürüm etiketini otomatik olarak ekler.<br/>`gpustack/gpustack:<tag>` imajı `gpustack` ad alanı dışındaysa, örneğin `awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>`, önce üst ad alanını içeren kayıt deposunu `--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup` ile belirtin. Ardından bu bayrağı (veya sunucu/worker yapılandırma anahtarı `image_repo` ya da `GPUSTACK_IMAGE_REPO` ortam değişkenini) `gpustack-ai/gpustack` olarak ayarlayın. |
 | `--gateway-mode` değer                      | `auto`                                 | Ağ geçidinin çalışma modu. Seçenekler: embedded, in-cluster, external, disabled veya auto (varsayılan). |
 | `--gateway-kubeconfig` değer                | (boş)                                | Ağ geçidi için kubeconfig dosyasının yolu. Yalnızca external gateway-mode için kullanılır. |
@@ -60,6 +61,7 @@ gpustack start [OPTIONS]
 | <div style="width:180px">Bayrak</div>              | <div style="width:100px">Varsayılan</div>           | Açıklama |
 |--------------------------------------------------|--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `--port` değer                                   | `80`                                             | Sunucunun bağlanacağı port. |
+| `-t` değer, `--token` değer                      | (boş)                                            | Yalnızca sunucu çalıştıran yeni bir kurulumda belirteç verirseniz yerleşik `Default Cluster` oluşturulur. `--enable-worker` kullanırken belirteci boş bırakırsanız sunucu bir belirteç oluşturur. Yerleşik çalışan düğüm de aynı belirteci kullanır. Sunucu mevcut belirteci korur ve geçerli değeri `<data-dir>/token` dosyasına yazar. |
 | `--tls-port` değer                               | `443`                                            | TLS sunucusunun bağlanacağı port. |
 | `--api-port` değer                               | `30080`                                          | GPUStack API sunucusunun bağlanacağı port. |
 | `--proxy-port` değer                             | `30079`                                          | GPUStack proxy sunucusunun bağlanacağı port. |
@@ -124,12 +126,20 @@ gpustack start [OPTIONS]
 | `--grafana-url` değer                            | (boş)                                          | Pano yönlendirmeleri ve proxy işlemleri için Grafana temel URL'si. Yalnızca konteyner içinden erişilen bir ana makine adı değil, tarayıcıdan erişilebilir bir adres olmalıdır. Ayarlanırsa yerleşik Grafana ve Prometheus devre dışı bırakılır. Yalnızca harici Grafana için gereklidir. |
 | `--grafana-worker-dashboard-uid` değer           | (boş)                                          | Worker panosu yönlendirmeleri için Grafana pano UID'si. |
 | `--grafana-model-dashboard-uid` değer            | (boş)                                          | Model panosu yönlendirmeleri için Grafana pano UID'si. |
+| `--benchmark-archive-max-total-bytes` değer | `0`                                              | Sunucu, ortak politikayı ilk kez başlatırken uygulanan bayt cinsinden toplam benchmark arşivi kapasitesi. 0 sınırsız demektir. Etkin sınırı Benchmark sayfasındaki Arşiv Depolama bölümünden değiştirin. |
+| `--benchmark-archive-retention-days` değer       | (boş)                                            | Gün cinsinden saklama süresi. Ayarlanmazsa arşiv Benchmark kaydıyla birlikte saklanır. |
+| `--benchmark-archive-sample-step-seconds` değer  | `5`                                              | Grafik noktaları için istenen saniye cinsinden örnekleme aralığı. |
+| `--benchmark-archive-source-interval-seconds` değer | (boş)                                            | Harici Prometheus kaynaklarının saniye cinsinden etkin güncellenme aralığı. |
+| `--benchmark-archive-flush-interval-seconds` değer | `60`                                             | Saniye cinsinden kontrol noktası aralığı. Test bitince son kayıt ayrı olarak planlanır. |
+| `--benchmark-archive-settle-seconds` değer       | `30`                                             | Testten sonra kaynak metriklerin tamamlanması için beklenecek saniye. |
+| `--benchmark-archive-max-concurrency` değer      | `2`                                              | Server başına eşzamanlı arşivleme görevi sınırı. |
+| `--benchmark-archive-max-run-bytes` değer        | `268435456`                                      | Sıkıştırılmış ve açılmış veri için bayt cinsinden boyut sınırı. |
 
 ### Worker seçenekleri { #worker-options }
 
 | <div style="width:180px">Bayrak</div>      | <div style="width:100px">Varsayılan</div> | Açıklama |
 |------------------------------------------|----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `-t` değer, `--token` değer              | Otomatik oluşturulur.                        | Worker kaydında kullanılan paylaşılan sır. |
+| `-t` değer, `--token` değer              | (boş)                                | Çalışan düğümde aynı seçenek hedef kümenin kayıt belirtecini alır. Belirteci `Add Worker` → `Run command` adımından veya yerleşik `Default Cluster` için sunucudaki `<data-dir>/token` dosyasından alabilirsiniz. Düğüm yeniden başlatıldığında tekrar kayıt için bu belirtece ihtiyaç duyar. |
 | `-s` değer, `--server-url` değer         | (boş)                                | Bağlanılacak sunucu. |
 | `--worker-name` değer                    | (boş)                                | Worker düğümünün adı. Varsayılan olarak ana makine adı kullanılır. |
 | `--worker-ip` değer                      | (boş)                                | Worker düğümünün IP adresi. Varsayılan olarak otomatik algılanır. |
@@ -170,6 +180,7 @@ data_dir: /path/to/data_dir
 cache_dir: /path/to/cache_dir
 benchmark_dir: /path/to/benchmark_dir
 benchmark_image_repo: gpustack/benchmark-runner
+container_namespace: gpustack
 token: your_token
 huggingface_token: your_huggingface_token
 insecure_tls: false

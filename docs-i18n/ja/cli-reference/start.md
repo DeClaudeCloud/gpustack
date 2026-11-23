@@ -46,7 +46,8 @@ gpustack start [OPTIONS]
 | `--insecure-tls`                            | `False`                                | GPUStack自身のHTTPS接続（ワーカーからサーバー、サーバーから外部認証IdP）のTLS検証を省略します。他の方法でサーバー証明書を検証できない、信頼済みネットワーク向けです。 |
 | `--bin-dir` 値                           | （空）                                | 追加バイナリー（バージョン別のバックエンド実行ファイルなど）を保存するディレクトリー。 |
 | `--pipx-path` 値                         | （空）                                | バージョン別のバックエンドをインストールするためのpipx実行ファイルのパス。 |
-| `--system-default-container-registry` 値 | `docker.io`                            | GPUStackがシステム用および推論用イメージを取得するデフォルトのコンテナーレジストリー。<br/>GPUStackの業務用イメージはすべて`gpustack`名前空間に配置してください。多階層の名前空間が必要な場合も、`awesome.com/amazing-group/amazing-subgroup/gpustack`のように最終階層を`gpustack`にします。このフラグ（またはサーバー/ワーカーの設定キー`system_default_container_registry`、環境変数`GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY`）には、`awesome.com/amazing-group/amazing-subgroup`のように親のパスを指定してください。<br/>イメージを`gpustack`名前空間に配置できない場合（例：`gpustack-ai`）、`--image-repo`と`--benchmark-image-repo`を適宜変更してください。 |
+| `--system-default-container-registry` 値 | `docker.io`                            | GPUStackがシステム用および推論用イメージを取得するデフォルトのコンテナーレジストリー。<br/>GPUStackの業務用イメージはすべて`gpustack`名前空間に配置してください。多階層の名前空間が必要な場合も、`awesome.com/amazing-group/amazing-subgroup/gpustack`のように最終階層を`gpustack`にします。このフラグ（またはサーバー/ワーカーの設定キー`system_default_container_registry`、環境変数`GPUSTACK_SYSTEM_DEFAULT_CONTAINER_REGISTRY`）には、`awesome.com/amazing-group/amazing-subgroup`のように親のパスを指定してください。<br/>デフォルトのGPUStackワーカー、ランナー、ランタイムイメージを別の名前空間に移すには、サーバー/ワーカーの設定キー`container_namespace`を設定してください。`--image-repo`と`--benchmark-image-repo`は、リポジトリー個別の上書きに使用します。 |
+| `--container-namespace` 値               | （空）                                | GPUStack のワーカー、ランナー、ランタイム、ベンチマーク、キャッシュサービスイメージのデフォルト名前空間。`container_namespace` 設定キーまたは `GPUSTACK_CONTAINER_NAMESPACE` 環境変数でも設定できます。 |
 | `--image-repo` 値                        | `gpustack/gpustack`                    | GPUStackコンテナーのデフォルトのイメージリポジトリーを上書きします。値にタグを含めないでください。GPUStackがバージョンタグを自動で付加します。<br/>イメージ`gpustack/gpustack:<tag>`が`gpustack`名前空間の外（例：`awesome.com/amazing-group/amazing-subgroup/gpustack-ai/gpustack:<tag>`）にある場合、まず`--system-default-container-registry=awesome.com/amazing-group/amazing-subgroup`で親の名前空間を含むレジストリーを指定し、次にこのフラグ（またはサーバー/ワーカーの設定キー`image_repo`、環境変数`GPUSTACK_IMAGE_REPO`）を`gpustack-ai/gpustack`に設定してください。 |
 | `--gateway-mode` 値                      | `auto`                                 | ゲートウェイの動作モード。選択肢はembedded、in-cluster、external、disabled、auto（デフォルト）です。 |
 | `--gateway-kubeconfig` 値                | （空）                                | ゲートウェイ用kubeconfigファイルのパス。gateway-modeがexternalの場合のみ有効です。 |
@@ -60,6 +61,7 @@ gpustack start [OPTIONS]
 | <div style="width:180px">フラグ</div>              | <div style="width:100px">デフォルト</div>           | 説明 |
 |--------------------------------------------------|--------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `--port` 値                                   | `80`                                             | サーバーがバインドするポート。 |
+| `-t` 値, `--token` 値                          | （空）                                              | サーバーのみの新規インストールでは、トークンを指定すると組み込みの `Default Cluster` が作成されます。`--enable-worker` 使用時にトークンを省略すると、サーバーが生成し、組み込みワーカーも同じトークンを使います。既存のトークンは保持され、有効な値が `<data-dir>/token` に書き込まれます。 |
 | `--tls-port` 値                               | `443`                                            | TLSサーバーがバインドするポート。 |
 | `--api-port` 値                               | `30080`                                          | GPUStack APIサーバーがバインドするポート。 |
 | `--proxy-port` 値                             | `30079`                                          | GPUStackプロキシサーバーがバインドするポート。 |
@@ -124,12 +126,20 @@ gpustack start [OPTIONS]
 | `--grafana-url` 値                            | （空）                                          | ダッシュボードのリダイレクトとプロキシーに使用するGrafanaのベースURL。コンテナー内専用のホスト名ではなく、ブラウザーから到達できる必要があります。設定すると組み込みGrafanaとPrometheusは無効になります。外部Grafanaを使用する場合のみ必要です。 |
 | `--grafana-worker-dashboard-uid` 値           | （空）                                          | ワーカーダッシュボードへのリダイレクトに使用するGrafanaダッシュボードUID。 |
 | `--grafana-model-dashboard-uid` 値            | （空）                                          | モデルダッシュボードへのリダイレクトに使用するGrafanaダッシュボードUID。 |
+| `--benchmark-archive-max-total-bytes` 値 | `0`                                              | サーバーが共有ポリシーを初期化する際に設定するベンチマークアーカイブの総容量上限（バイト）。0 は無制限です。適用中の上限はベンチマークページのアーカイブストレージから変更できます。 |
+| `--benchmark-archive-retention-days` 値           | （空）                                              | 保存日数。未設定の場合はベンチマークの保存期間に従います。 |
+| `--benchmark-archive-sample-step-seconds` 値      | `5`                                              | 監視グラフの要求サンプリング間隔（秒）。 |
+| `--benchmark-archive-source-interval-seconds` 値  | （空）                                              | 外部 Prometheus の対象データソースの実効更新間隔（秒）。 |
+| `--benchmark-archive-flush-interval-seconds` 値   | `60`                                             | チェックポイント保存間隔（秒）。終了時には最終保存を別途予約します。 |
+| `--benchmark-archive-settle-seconds` 値           | `30`                                             | ベンチマーク終了後にメトリクスの確定を待つ秒数。 |
+| `--benchmark-archive-max-concurrency` 値          | `2`                                              | Server ごとの同時アーカイブ処理数。 |
+| `--benchmark-archive-max-run-bytes` 値            | `268435456`                                      | 圧縮データと展開済みデータそれぞれのサイズ上限（バイト）。 |
 
 ### ワーカーオプション { #worker-options }
 
 | <div style="width:180px">フラグ</div>      | <div style="width:100px">デフォルト</div> | 説明 |
 |------------------------------------------|----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `-t` 値, `--token` 値              | 自動生成。                        | ワーカー登録に使用する共有シークレット。 |
+| `-t` 値, `--token` 値              | （空）                                | ワーカーでは、同じオプションで参加先クラスターの登録トークンを指定します。`Add Worker` → `Run command` から取得できます。組み込みの `Default Cluster` ではサーバーの `<data-dir>/token` からも取得できます。再起動時の再登録にもこのトークンを使用します。 |
 | `-s` 値, `--server-url` 値         | （空）                                | 接続先のサーバー。 |
 | `--worker-name` 値                    | （空）                                | ワーカーノード名。デフォルトではホスト名を使用します。 |
 | `--worker-ip` 値                      | （空）                                | ワーカーノードのIPアドレス。デフォルトでは自動検出します。 |
@@ -170,6 +180,7 @@ data_dir: /path/to/data_dir
 cache_dir: /path/to/cache_dir
 benchmark_dir: /path/to/benchmark_dir
 benchmark_image_repo: gpustack/benchmark-runner
+container_namespace: gpustack
 token: your_token
 huggingface_token: your_huggingface_token
 insecure_tls: false

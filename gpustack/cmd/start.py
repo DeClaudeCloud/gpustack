@@ -128,8 +128,14 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
     common_group.add_argument(
         "--system-default-container-registry",
         type=str,
-        help="Default container registry for GPUStack to pull system and inference images. The default is 'docker.io'. Keep all GPUStack business images under the 'gpustack' namespace; if a multi-level namespace is required, keep 'gpustack' as the last level (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack') and set this to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup'). If the images cannot stay under the 'gpustack' namespace (e.g. 'gpustack-ai'), adjust --image-repo and --benchmark-image-repo accordingly.",
+        help="Default container registry for GPUStack to pull system and inference images. The default is 'docker.io'. Keep all GPUStack business images under the 'gpustack' namespace; if a multi-level namespace is required, keep 'gpustack' as the last level (e.g. 'awesome.com/amazing-group/amazing-subgroup/gpustack') and set this to the parent path (e.g. 'awesome.com/amazing-group/amazing-subgroup'). If the images cannot stay under the 'gpustack' namespace, set the container_namespace config key to change it for GPUStack worker, runner and runtime images; use --image-repo and --benchmark-image-repo for repository-specific overrides.",
         default=get_gpustack_env("SYSTEM_DEFAULT_CONTAINER_REGISTRY"),
+    )
+    common_group.add_argument(
+        "--container-namespace",
+        type=str,
+        help="Default namespace for GPUStack worker, runner, runtime, benchmark and cache service images.",
+        default=get_gpustack_env("CONTAINER_NAMESPACE"),
     )
     common_group.add_argument(
         "--image-name-override",
@@ -183,6 +189,15 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
         type=str,
         help="Kubernetes namespace for GPUStack to deploy gateway routing rules and model instances.",
         default=os.getenv("POD_NAMESPACE"),
+    )
+
+    common_group.add_argument(
+        "-t",
+        "--token",
+        type=str,
+        help="Initial registration token for the server's built-in Default Cluster, "
+        "or the target cluster's registration token when starting a worker.",
+        default=get_gpustack_env("TOKEN"),
     )
 
     server_group = parser_server.add_argument_group("Server settings")
@@ -606,14 +621,54 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
         default=get_gpustack_env("EXTERNAL_AUTH_POST_LOGOUT_REDIRECT_KEY"),
     )
 
+    for name, help_text in (
+        (
+            'max_total_bytes',
+            'Total benchmark archive capacity in bytes when the server first '
+            'initializes the shared policy. Use 0 for unlimited. Change the '
+            'active limit under Archive Storage on the Benchmarks page.',
+        ),
+        (
+            'retention_days',
+            'Benchmark archive retention in days. When unset, archives are '
+            'retained with the benchmark record.',
+        ),
+        (
+            'sample_step_seconds',
+            'Requested interval in seconds between saved benchmark monitoring points.',
+        ),
+        (
+            'source_interval_seconds',
+            'Effective interval in seconds at which the external Prometheus '
+            'sources used by benchmark charts are updated.',
+        ),
+        (
+            'flush_interval_seconds',
+            'Seconds between saved benchmark archive checkpoints. Final capture '
+            'is scheduled separately when the benchmark ends.',
+        ),
+        (
+            'settle_seconds',
+            'Seconds to wait for source metrics to finish arriving after the benchmark ends.',
+        ),
+        (
+            'max_concurrency',
+            'Maximum concurrent benchmark archive jobs per server.',
+        ),
+        (
+            'max_run_bytes',
+            'Maximum size in bytes for each of the compressed and uncompressed '
+            'forms of a benchmark archive.',
+        ),
+    ):
+        server_group.add_argument(
+            '--benchmark-archive-' + name.replace('_', '-'),
+            type=int,
+            help=help_text,
+            default=get_gpustack_env('BENCHMARK_ARCHIVE_' + name.upper()),
+        )
+
     worker_group = parser_server.add_argument_group("Worker settings")
-    worker_group.add_argument(
-        "-t",
-        "--token",
-        type=str,
-        help="Shared secret used to add a worker.",
-        default=get_gpustack_env("TOKEN"),
-    )
     worker_group.add_argument(
         "-s",
         "--server-url",
@@ -875,6 +930,7 @@ def set_common_options(args, config_data: dict):
         "huggingface_token",
         "insecure_tls",
         "system_default_container_registry",
+        "container_namespace",
         "image_name_override",
         "image_repo",
         "benchmark_image_repo",
@@ -896,6 +952,9 @@ def set_common_options(args, config_data: dict):
 
 
 def set_server_options(args, config_data: dict):
+    for option in Config.model_fields:
+        if option.startswith('benchmark_archive_'):
+            set_config_option(args, config_data, option)
     options = [
         "metrics_port",
         "database_port",

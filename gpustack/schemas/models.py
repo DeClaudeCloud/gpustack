@@ -48,6 +48,7 @@ from gpustack.schemas.links import (
     ModelInstanceDraftModelFileLink,
     ModelInstanceModelFileLink,
 )
+from gpustack.utils.name import bounded_follower_name
 from gpustack.utils.command import find_parameter, find_bool_parameter
 from gpustack.schemas.model_routes import (
     ModelRoute,
@@ -541,8 +542,10 @@ ROUTER_DEFAULT_MEMORY = 2 * 1024**3
 class RoleSpec(BaseModel):
     """One role of a multi-role deployment.
 
-    Every deployment field left as ``None`` inherits the ``Model``-level field
-    of the same name; giving it a value overrides it. The override surface is
+    Deployment fields left as ``None`` inherit the ``Model``-level field,
+    except when ``backend`` selects an independent launch configuration:
+    its version, image and command then belong entirely to this role, and a
+    null version means Auto. The override surface is
     deliberately the *whole* of ``backend_parameters`` and ``env`` rather than
     a PD-specific subset: on Ascend, prefill and decode differ in nearly every
     performance-related parameter, down to ``HCCL_CONNECT_TIMEOUT`` (120 vs
@@ -567,6 +570,19 @@ class RoleSpec(BaseModel):
     backend_version: Optional[str] = None
     image_name: Optional[str] = None
     run_command: Optional[str] = None
+
+    @field_validator("run_command", mode="before")
+    @classmethod
+    def normalize_run_command(cls, value):
+        """A blank role command leaves invocation generation to its backend."""
+        return "" if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("backend", mode="before")
+    @classmethod
+    def normalize_backend(cls, value):
+        """Empty backend inputs retain the deployment's launch configuration."""
+        return value.strip() or None if isinstance(value, str) else value
+
     backend_parameters: Optional[List[str]] = None
     env: Optional[Dict[str, str]] = None
     gpu_selector: Optional[GPUSelector] = None
@@ -1462,6 +1478,24 @@ _ROLE_OWN_FIELDS = frozenset({"name", "dependencies", "resources"})
 
 _ROLE_OVERRIDE_FIELDS = frozenset(RoleSpec.model_fields) - _ROLE_OWN_FIELDS
 
+ROLE_BACKEND_FIELDS = ("backend", "backend_version", "image_name", "run_command")
+
+
+def role_backend_field(
+    role: RoleSpec, field: str, default: Optional[str] = None
+) -> Optional[str]:
+    """Read a backend-group field with the role's inheritance rule.
+
+    An explicit backend owns all four fields; null version means Auto and
+    null image/command lets that backend generate its launch configuration.
+    """
+    value = getattr(role, field, None)
+    return (
+        value
+        if getattr(role, "backend", None) is not None or value is not None
+        else default
+    )
+
 
 def find_role(model, role_name: Optional[str]) -> Optional[RoleSpec]:
     """The named role of `model`, or None if it has no roles or no match."""
@@ -1615,8 +1649,9 @@ def role_container_resources(model, role_name: Optional[str]) -> RoleResources:
 def role_effective_model(model, role_name: Optional[str]):
     """Return `model` with the named role's overrides applied.
 
-    A `RoleSpec` field left as None means "inherit the Model field of the same
-    name". Nothing downstream performs that merge: the worker's start path
+    A role with an explicit backend owns its backend, version, image and
+    command as one group. Other fields left as None inherit the Model field
+    of the same name. Nothing downstream performs that merge: the worker's start path
     reads `self._model.<field>` in dozens of places and the scheduler's
     filters, selectors and scorers read a Model in dozens more, all of them
     expecting a single set of values. So the merge happens once, here, at the
@@ -1650,7 +1685,8 @@ def role_effective_model(model, role_name: Optional[str]):
     projected = RoleEffectiveModel.model_validate(model)
     for field in _ROLE_OVERRIDE_FIELDS:
         value = getattr(role, field, None)
-        if value is None:
+        independent_backend = role.backend is not None and field in ROLE_BACKEND_FIELDS
+        if value is None and not independent_backend:
             continue
         # Copy, so that mutating a projected list in place — the worker
         # substitutes `{data_dir}` into `backend_parameters` that way — cannot
@@ -2339,7 +2375,7 @@ class ModelInstanceBase(SQLModel, ModelSource):
             if distributed_follower_index is not None:
                 # Mutate the name to include the follower index,
                 # so that each follower has a unique name.
-                name += f"-f{distributed_follower_index}"
+                name = bounded_follower_name(name, distributed_follower_index)
 
         if self.worker_id != worker_id and distributed_follower_index is None:
             # This model instance is not handling by the given worker.
@@ -2667,6 +2703,72 @@ def is_decision_model(model: Model) -> bool:
     return "decision" in (model.categories or [])
 
 
+# The decision API image-parameter contract, keyed by serving backend name
+# (lowercase). vLLM's /v1/systemone request schema (StructuredDecisionRequest,
+# ``extra="forbid"``) accepts ``images`` only, so a decision request that also
+# carries ``assets`` is rejected by request validation before the model runs.
+# Engines absent from this map (e.g. the vLLM-SR d3 series, which accepts both
+# spellings) carry no declaration on purpose: a None field means "no contract
+# known" and consumers keep their current behavior.
+_DECISION_IMAGE_INPUT_BY_BACKEND = {BackendEnum.VLLM.value.lower(): "images"}
+
+# The model.meta key the declaration is published under. The Model
+# controller's categories/meta sync carries it onto the route row, and
+# /v1/models?with_meta=true hands it to clients (the Playground's decision
+# model dropdown): an entry whose meta carries "images" must not also send
+# ``assets``; a missing key means "no declaration" — keep the current
+# request construction.
+DECISION_IMAGE_INPUT_META_KEY = "decision_image_input"
+
+
+def decision_image_input(backend: Optional[str]) -> Optional[str]:
+    """
+    The image parameter name the backend's decision API accepts, or None when
+    the backend carries no declaration.
+
+    Args:
+        backend: The serving backend name of the decision deployment.
+
+    Returns:
+        ``"images"``, or None when the backend is undeclared or unknown.
+    """
+    if not backend:
+        return None
+    return _DECISION_IMAGE_INPUT_BY_BACKEND.get(backend.strip().lower())
+
+
+def apply_decision_image_input_meta(model: "Model") -> bool:
+    """
+    Record (or clear) the deployment's decision-API image-parameter contract
+    in ``model.meta``.
+
+    Called from model evaluation, after categories are settled: the key is
+    written for a decision deployment whose serving backend declares a
+    contract, and removed when the deployment stops being one (category or
+    backend changed) so a stale declaration cannot outlive its model.
+
+    Args:
+        model: The model being evaluated.
+
+    Returns:
+        Whether ``model.meta`` was modified.
+    """
+    declared = (
+        decision_image_input(get_backend(model)) if is_decision_model(model) else None
+    )
+    meta = dict(model.meta or {})
+    if declared is None:
+        if DECISION_IMAGE_INPUT_META_KEY not in meta:
+            return False
+        del meta[DECISION_IMAGE_INPUT_META_KEY]
+    else:
+        if meta.get(DECISION_IMAGE_INPUT_META_KEY) == declared:
+            return False
+        meta[DECISION_IMAGE_INPUT_META_KEY] = declared
+    model.meta = meta
+    return True
+
+
 def get_backend(model: Model) -> str:
     if model.backend:
         return model.backend
@@ -2675,6 +2777,13 @@ def get_backend(model: Model) -> str:
         return BackendEnum.CUSTOM
 
     return BackendEnum.VLLM
+
+
+# Canonical glob identifying multimodal projector GGUF files by llama.cpp
+# naming convention. Shared by mmproj matching (get_mmproj_filename) and by
+# main-model selection, which must treat these files as never-loadable as the
+# main model (they are CLIP weights for --mmproj only).
+MMPROJ_GGUF_PATTERN = "*mmproj*.gguf"
 
 
 def get_mmproj_filename(model: Union[Model, ModelSource]) -> Optional[str]:
@@ -2690,4 +2799,4 @@ def get_mmproj_filename(model: Union[Model, ModelSource]) -> Optional[str]:
         if mmproj and Path(mmproj).name == mmproj:
             return mmproj
 
-    return "*mmproj*.gguf"
+    return MMPROJ_GGUF_PATTERN

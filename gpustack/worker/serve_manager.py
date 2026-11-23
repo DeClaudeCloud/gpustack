@@ -2443,7 +2443,9 @@ class ServeManager(ContainerLogPersister):
                     # router is the group's only entrance -- the one member whose
                     # liveness must not be assumed.
                     health_check_path = managed_router_health_path(
-                        model, model_instance.role
+                        model,
+                        model_instance.role,
+                        self._router_backend(model, model_instance.role),
                     )
                 if model.env and 'GPUSTACK_MODEL_HEALTH_CHECK_PATH' in model.env:
                     # A model-specific path can match a custom image whose health
@@ -3286,6 +3288,11 @@ class ServeManager(ContainerLogPersister):
         """
         role = getattr(mi, "role", None)
         if not role or role == RoleNameEnum.ROUTER.value:
+            backend = self._router_backend(model, role)
+            if backend is not None:
+                return is_inference_ready(
+                    mi, model, timeout=timeout, inference_backend=backend
+                )
             return is_inference_ready(mi, model, timeout=timeout)
 
         backend = get_backend(model)
@@ -3577,6 +3584,18 @@ class ServeManager(ContainerLogPersister):
                 logger.warning(
                     f"Model instance {mi.name} is already running. Skipping start."
                 )
+                return
+            # A watch reconnect replays every existing instance as CREATED, so
+            # this is not necessarily a first start. An unreachable instance
+            # has a workload to reconcile through the periodic state sync, and
+            # an errored one is retried only as its recovery policy allows.
+            if mi.state == ModelInstanceStateEnum.UNREACHABLE:
+                logger.debug(
+                    f"Model instance {mi.name} is unreachable. Skipping start."
+                )
+                return
+            if mi.state == ModelInstanceStateEnum.ERROR:
+                self._error_model_instances[mi.id] = mi
                 return
             self._start_model_instance(mi)
             logger.trace(f"CREATED event: started created model instance {mi.name}.")
@@ -4359,8 +4378,12 @@ class ServeManager(ContainerLogPersister):
                     log_file_path,
                     self._config,
                     self._worker_id,
-                    self._inference_backend_manager.get_backend_by_name(
-                        backend, model.owner_principal_id
+                    (
+                        self._router_backend(model, mi.role)
+                        if mi.role == 'router'
+                        else self._inference_backend_manager.get_backend_by_name(
+                            backend, model.owner_principal_id
+                        )
                     ),
                     fallback_registry,
                 )
@@ -4409,7 +4432,14 @@ class ServeManager(ContainerLogPersister):
                     mi, state=ModelInstanceStateEnum.INITIALIZING, pid=process.pid
                 )
             else:
-                self._report_model_instance(mi, **patch_dict)
+                try:
+                    self._report_model_instance(mi, **patch_dict)
+                except Exception as e:
+                    if is_main_worker and self._abandon_launch_for_running_workload(
+                        mi, e
+                    ):
+                        return
+                    raise
             self._error_model_instances.pop(mi.id, None)
             self._pending_model_instance_errors.pop(mi.id, None)
             logger.info(
@@ -4431,6 +4461,48 @@ class ServeManager(ContainerLogPersister):
                     )
 
             self._handle_model_instance_launch_failure(mi, e)
+
+    def _abandon_launch_for_running_workload(
+        self, mi: ModelInstance, error: Exception
+    ) -> bool:
+        """
+        Stop a launch whose state write failed unless it has no workload to keep.
+
+        A failed write says nothing about a running workload, which keeps serving
+        and is reconciled by the periodic state sync once the provisioning process
+        is gone. A workload that cannot be looked up is left to that sync as well,
+        rather than deleted on an unknown state. A SCHEDULED instance is excluded
+        from the sync and any workload it has is being replaced, so its launch
+        fails normally. Group recovery coordinates its own rounds, so its launch
+        fails normally too.
+
+        Returns:
+            True if the launch was abandoned, False if the launch should fail.
+        """
+        if mi.state == ModelInstanceStateEnum.SCHEDULED or requires_group_recovery(mi):
+            return False
+
+        try:
+            workload = get_workload(mi.name)
+        except Exception as lookup_error:
+            logger.warning(
+                f"Failed to look up workload of model instance {mi.name}: "
+                f"{lookup_error}"
+            )
+        else:
+            if not workload or workload.state != WorkloadStatusStateEnum.RUNNING:
+                return False
+
+        logger.warning(
+            f"Keeping workload of model instance {mi.name} "
+            f"after failing to update its state: {error}"
+        )
+        process = self._provisioning_processes.pop(mi.id, None)
+        if process:
+            terminate_multiprocessing_process(process)
+        self._error_model_instances.pop(mi.id, None)
+        self._pending_model_instance_errors.pop(mi.id, None)
+        return True
 
     def _assign_external_ports(self, mi: ModelInstance, model: Model) -> None:
         """Reserve all local rank APIs and the shared coordination ports atomically."""
@@ -5318,7 +5390,9 @@ class ServeManager(ContainerLogPersister):
         # is what picks the port band and the fallback registry. No peers are
         # passed — the command they render into is the child's business, and
         # rendering it here would only be rendering it twice.
-        model = apply_managed_router(model, mi.role)
+        model = apply_managed_router(
+            model, mi.role, inference_backend=self._router_backend(model, mi.role)
+        )
         self._model_cache_by_instance[mi.id] = model
         return model
 
@@ -5336,7 +5410,11 @@ class ServeManager(ContainerLogPersister):
         refreshed_model = role_effective_model(
             self._clientset.models.get(mi.model_id), mi.role
         )
-        refreshed_model = apply_managed_router(refreshed_model, mi.role)
+        refreshed_model = apply_managed_router(
+            refreshed_model,
+            mi.role,
+            inference_backend=self._router_backend(refreshed_model, mi.role),
+        )
         self._model_cache_by_instance[mi.id] = refreshed_model
         return refreshed_model
 
@@ -5352,6 +5430,16 @@ class ServeManager(ContainerLogPersister):
                 process.join(timeout=0)
                 return process.is_alive()
         return False
+
+    def _router_backend(self, model, role_name):
+        from gpustack.schemas.models import find_role
+
+        role = find_role(model, role_name) if role_name == 'router' else None
+        if role is None or not role.backend or role.backend == BackendEnum.CUSTOM:
+            return None
+        return self._inference_backend_manager.get_backend_by_name(
+            role.backend, model.owner_principal_id
+        )
 
     def _get_health_check_path(
         self, backend: str, owner_principal_id: Optional[int] = None
@@ -5477,14 +5565,15 @@ def is_ready(
         and CategoryEnum.IMAGE in model.categories
         and not health_check_path
     ):
+        version = mi.backend_version or model.backend_version
         if custom_image:
             # A custom image's version key does not establish which health
             # endpoints its server implements.
             health_check_path = "/health"
-        elif not model.backend_version:
+        elif not version:
             # version may be empty at initialization, consider it not ready.
             return False
-        elif compare_versions(model.backend_version, "0.5.5.post3") >= 0:
+        elif compare_versions(version, "0.5.5.post3") >= 0:
             # SGLang Diffusion supported health check path at v0.5.5.post3
             health_check_path = "/health"
         else:
@@ -5606,7 +5695,12 @@ def _get_inference_health_check_config(
 
 
 def is_inference_ready(
-    mi: ModelInstance, model: Model, timeout: int = 15, *, allow_redirects: bool = True
+    mi: ModelInstance,
+    model: Model,
+    timeout: int = 15,
+    *,
+    allow_redirects: bool = True,
+    inference_backend: Optional[InferenceBackend] = None,
 ) -> bool:
     """
     Send a minimal inference request to verify the inference capability is working.
@@ -5614,7 +5708,9 @@ def is_inference_ready(
     # Check Custom backend (no standard inference API). A managed router is the
     # exception: it is only *launched* as a custom backend, and it serves the
     # group's OpenAI API -- which is exactly what this probe is for.
-    if is_custom_backend(model.backend) and not is_managed_router(model, mi.role):
+    if is_custom_backend(model.backend) and not is_managed_router(
+        model, mi.role, inference_backend
+    ):
         return True
 
     # Check port assignment
