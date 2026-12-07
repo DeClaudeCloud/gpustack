@@ -39,6 +39,12 @@ Existing indexes with the lookup column first are preserved, including
 composite foreign-key indexes on MySQL/OceanBase. Downgrading the repair keeps
 these bundle-owned indexes; the v2.3.1 bundle handles their removal.
 
+Upstream re-parented the benchmark monitoring revision `f8c4a291bd65` onto the
+KV transfer revision `921586f4a09b` after the fork had published it. The fork
+keeps its published parent `c8d3e6f1a902`; `921586f4a09b` is a sibling branch
+joined by the fork merge `81c822c64a32`. Both revisions are guarded, so either
+order yields the same schema. Keep the fork's version of that file when merging.
+
 Migration regression checks exercise upgrades and inspect the resulting schema,
 rather than assuming a fixed number of revisions between a release and `head`.
 
