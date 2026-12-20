@@ -4,6 +4,11 @@
     "repair_revision": "82f0e1b6a943",
     "reason": "Add deployment revision history for existing dev databases."
   },
+  "b6e37a509d24": {
+    "fingerprint": "2c00d1907d1efbd28474030973578863f7d0e16f5ac299dddb46f1055a00eebd",
+    "repair_revision": "8d1e4a6b2c73",
+    "reason": "Re-run the guarded v2.4.0 bundle for databases that applied it when it only added backend_family; the http_status split 3f9b2d7c1e05 runs first so reported statuses survive the status_code backfill."
+  },
   "c8d3e6f1a902": {
     "fingerprint": "75f30ace486efa022b7d4fb06bf0e50bb923f0867bd740fe27bfc0dab372c2d0",
     "repair_revision": "e61f4c2a9b70",

@@ -158,7 +158,9 @@ def merge_heads(directory: Path) -> Optional[Path]:
         f"down_revision = {tuple(parents)!r}\n"
         "branch_labels = None\ndepends_on = None\n\n\n"
         "def upgrade() -> None:\n    pass\n\n\n"
-        "def downgrade() -> None:\n    pass\n"
+        "def downgrade() -> None:\n"
+        "    # A merge point owns no schema; each parent branch reverts its own.\n"
+        "    pass\n"
     )
     return path
 

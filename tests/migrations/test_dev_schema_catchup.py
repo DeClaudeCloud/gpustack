@@ -17,7 +17,11 @@ def database(tmp_path):
     with engine.begin() as connection:
         connection.execute(sa.text("CREATE TABLE models (id INTEGER PRIMARY KEY)"))
         connection.execute(sa.text("INSERT INTO models VALUES (1)"))
-        connection.execute(sa.text("CREATE TABLE principals (id INTEGER PRIMARY KEY)"))
+        connection.execute(
+            sa.text(
+                "CREATE TABLE principals (id INTEGER PRIMARY KEY, kind VARCHAR(16))"
+            )
+        )
         connection.execute(
             sa.text("CREATE TABLE cache_service_instances (id INTEGER PRIMARY KEY)")
         )

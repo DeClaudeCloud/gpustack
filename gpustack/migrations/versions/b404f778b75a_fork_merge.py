@@ -15,4 +15,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # A merge point owns no schema; each parent branch reverts its own.
     pass

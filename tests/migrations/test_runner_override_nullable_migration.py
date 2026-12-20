@@ -14,7 +14,8 @@ import sqlalchemy as sa
 
 REVISION = '4c8a91e2f30b'
 PARENT_REVISION = 'e7b3c9a14f20'
-CHILD_REVISION = 'f8c4a291bd65'
+# Fork: f8c4a291bd65 keeps its published parent, so the fork merge is the child.
+CHILD_REVISION = 'df313c7457ea'
 TABLE = 'runner_override_entries'
 COLUMNS = ('backend_version', 'original_backend_version', 'backend_variant')
 
@@ -71,7 +72,7 @@ def test_revision_chain_stays_single_head_for_v23_backport_and_main():
     rev = scripts.get_revision(REVISION)
     child_rev = scripts.get_revision(CHILD_REVISION)
     assert rev.down_revision == PARENT_REVISION
-    assert child_rev.down_revision == REVISION
+    assert REVISION in child_rev.down_revision
 
 
 def test_upgrade_and_downgrade_are_idempotent_and_backfill_nulls():
@@ -170,7 +171,9 @@ def test_alembic_upgrade_from_v23_to_main_relaxes_runner_overrides(tmp_path, via
                 == REVISION
             )
 
-    command.upgrade(config, CHILD_REVISION)
+    # Fork: the revision itself; its fork child also pulls in fork-branch
+    # revisions that need tables this database does not have.
+    command.upgrade(config, REVISION)
     with engine.connect() as connection:
         cols = {col['name']: col for col in sa.inspect(connection).get_columns(TABLE)}
         for col_name in COLUMNS:

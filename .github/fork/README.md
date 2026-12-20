@@ -39,11 +39,23 @@ Existing indexes with the lookup column first are preserved, including
 composite foreign-key indexes on MySQL/OceanBase. Downgrading the repair keeps
 these bundle-owned indexes; the v2.3.1 bundle handles their removal.
 
-Upstream re-parented the benchmark monitoring revision `f8c4a291bd65` onto the
-KV transfer revision `921586f4a09b` after the fork had published it. The fork
-keeps its published parent `c8d3e6f1a902`; `921586f4a09b` is a sibling branch
-joined by the fork merge `81c822c64a32`. Both revisions are guarded, so either
-order yields the same schema. Keep the fork's version of that file when merging.
+Upstream re-parented the benchmark monitoring revision `f8c4a291bd65` after the
+fork had published it, first onto the KV transfer revision `921586f4a09b` and
+then onto `4c8a91e2f30b`. The fork keeps its published parent `c8d3e6f1a902`;
+the upstream chain is a sibling branch joined by the fork merges `81c822c64a32`
+and `df313c7457ea`. The revisions are guarded, so either order yields the same
+schema. Keep the fork's version of that file when merging.
+
+The v2.4.0 bundle `b6e37a509d24` keeps growing upstream after the fork applied
+it. Its repair `8d1e4a6b2c73` runs the bundle's guarded `upgrade()` again from
+the bundle file. When upstream changes the bundle again, add another repair the
+same way and record its fingerprint.
+
+Upstream's bundle gave `model_usage_details.status_code` a two-valued meaning
+(200 success, 500 otherwise). The fork's request log keeps the full HTTP status
+in `http_status`. Revision `3f9b2d7c1e05` moves existing values there and
+collapses `status_code`, before the bundle repair backfills NULL outcomes. The
+request-log API still returns the full status as `status_code`.
 
 Migration regression checks exercise upgrades and inspect the resulting schema,
 rather than assuming a fixed number of revisions between a release and `head`.
