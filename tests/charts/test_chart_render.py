@@ -12,6 +12,7 @@ chart repository turns this suite red.
 """
 
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -28,6 +29,17 @@ from gpustack.gateway.client.networking_istio_io_v1alpha3_api import (
 )
 
 HELM = shutil.which("helm")
+# `helm template` takes the release namespace from the active kubeconfig context
+# when `--namespace` is absent, so a developer's context would leak into the
+# render. An empty kubeconfig pins it to `default`, as on a runner.
+HELM_ENV = {
+    **{
+        key: value
+        for key, value in os.environ.items()
+        if key not in ("HELM_NAMESPACE", "HELM_KUBECONTEXT")
+    },
+    "KUBECONFIG": os.devnull,
+}
 SAFE_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 pytestmark = pytest.mark.skipif(HELM is None, reason="helm is not installed")
@@ -145,6 +157,7 @@ def _render(*args: str) -> list[dict]:
         capture_output=True,
         text=True,
         timeout=300,
+        env=HELM_ENV,
     )
     if result.returncode != 0:
         pytest.fail(f"helm template failed:\n{result.stderr}")
@@ -158,6 +171,7 @@ def render_error(*args: str) -> str:
         capture_output=True,
         text=True,
         timeout=300,
+        env=HELM_ENV,
     )
     assert result.returncode != 0, "render was expected to fail but succeeded"
     return result.stderr
@@ -1531,6 +1545,7 @@ class TestGuards:
             capture_output=True,
             text=True,
             timeout=300,
+            env=HELM_ENV,
         )
         assert result.returncode != 0
         assert "image.tag is required" in result.stderr
