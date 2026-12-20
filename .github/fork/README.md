@@ -93,18 +93,14 @@ need focused regression tests in addition to the deployment canary.
 
 ## Explicit GGUF VRAM reservation
 
-For a GGUF deployment with exactly one manually selected GPU, set the model's
-**environment variable** `GPUSTACK_MODEL_VRAM_CLAIM` to a positive integer in
-bytes. For example, `96636764160` reserves 90 GiB. The full-offload scheduler
-uses that reservation for both discrete and unified-memory GPUs. RAM retains
-its calculated estimate, and available-memory checks still apply. Automatic GPU
-selection and multi-GPU overrides are rejected.
+Upstream's GGUF selector reads `GPUSTACK_MODEL_VRAM_CLAIM` (`47c053a9`), so
+the fork no longer carries its own override. Set the model's **environment
+variable** to the total VRAM, in bytes, that a full offload needs; for example,
+`96636764160` reserves 90 GiB. Every offload estimate is scaled to that total,
+keeping a multi-GPU split's proportions, and RAM keeps its calculated estimate.
+Automatic and multi-GPU placement are accepted. An invalid value is logged and
+ignored, so the calculated estimate applies.
 
 This controls the scheduler's reservation, not the inference process's memory
 use. Keep the backend arguments needed for the model's actual memory layout;
-loading can still fail if those arguments exceed physical memory. Partial and
-CPU offload estimates remain calculated. `GPUSTACK_SKIP_MODEL_EVALUATION` does
-not replace this scheduler reservation setting.
-
-Update the server image and restart the deployment to schedule it again. Workers
-do not need the fork image for this scheduler change.
+loading can still fail if those arguments exceed physical memory.
