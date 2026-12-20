@@ -120,7 +120,7 @@ async def session():
                     api_key_id=None,
                     api_key_name=None,
                     request_id=None,
-                    status_code=200,
+                    http_status=200,
                     stream=False,
                     operation=OperationEnum.EMBEDDING,
                     prompt_token_count=0,
@@ -128,14 +128,14 @@ async def session():
                     upstream_response_id=None,
                 ),
                 # A reported error status wins over tokens that look healthy.
-                _row(6, at=T0 - timedelta(minutes=5), status_code=503),
+                _row(6, at=T0 - timedelta(minutes=5), http_status=503),
                 # Fallback: two attempts of one downstream request, the first
                 # failed, the retry succeeded.
                 _row(
                     7,
                     at=T0 - timedelta(minutes=2),
                     request_id="req-fallback",
-                    status_code=500,
+                    http_status=500,
                 ),
                 _row(8, at=T0 - timedelta(minutes=1), request_id="req-fallback"),
                 # Outside the window.

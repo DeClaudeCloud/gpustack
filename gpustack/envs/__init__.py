@@ -55,12 +55,22 @@ DB_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_SECONDS = int(
 # a long prompt, so the bound has to stay generous; after it, a healthy engine
 # emits tokens continuously and a gap of tens of seconds means the upstream is
 # wedged. A single idle value cannot express both.
+#
+# The inter-chunk budget still has to be generous: some backends emit nothing
+# at all while they generate a long tool-call argument, so a healthy stream can
+# go silent for minutes. 0 disables it, leaving PROXY_TIMEOUT as the only bound.
 PROXY_TIMEOUT = int(os.getenv("GPUSTACK_PROXY_TIMEOUT_SECONDS", 1800))
 # Backstop on the wait for the first body chunk of a streaming response.
 PROXY_TTFT_TIMEOUT = int(os.getenv("GPUSTACK_PROXY_TTFT_TIMEOUT_SECONDS", 300))
+# How long a worker holds a tunnel session's response before reading the next
+# chunk, so the chunks that arrive meanwhile travel as one tunnel message. A
+# streaming engine writes every token separately, and the server-side cost of
+# the tunnel is per message. The first chunk after a quiet spell is never
+# held: only output already arriving back to back is batched. 0 disables it.
+TUNNEL_COALESCE_MS = float(os.getenv("GPUSTACK_TUNNEL_COALESCE_MS", 5))
 # Inter-chunk budget, applied only once a streaming response has started.
 PROXY_STREAM_IDLE_TIMEOUT = int(
-    os.getenv("GPUSTACK_PROXY_STREAM_IDLE_TIMEOUT_SECONDS", 60)
+    os.getenv("GPUSTACK_PROXY_STREAM_IDLE_TIMEOUT_SECONDS", 300)
 )
 # Unrelated to request duration: this maps to the upstream cluster's
 # connection-pool reaping (common_http_protocol_options.idle_timeout) in the
@@ -83,9 +93,6 @@ TCP_CONNECTOR_LIMIT = int(os.getenv("GPUSTACK_TCP_CONNECTOR_LIMIT", 1000))
 # The name is exported for the warning that names it.
 INSECURE_TLS_ENV = "GPUSTACK_INSECURE_TLS"
 INSECURE_TLS = os.getenv(INSECURE_TLS_ENV, "false").lower() in ["true", "1"]
-
-# JWT Expiration
-JWT_TOKEN_EXPIRE_MINUTES = int(os.getenv("GPUSTACK_JWT_TOKEN_EXPIRE_MINUTES", 120))
 
 # Anything that ends up *inside* a WasmPlugin CR is configured under
 # ``gateway_plugin`` in config.yaml instead of here, so the two mechanisms keep
@@ -742,6 +749,11 @@ SCALING_SCHEDULER_INTERVAL = max(
     1, int(os.getenv("GPUSTACK_SCALING_SCHEDULER_INTERVAL", 30))
 )  # in seconds
 
+# The packaged catalog and its official OTA copy must use the same model hub.
+MODEL_CATALOG_SOURCE = (
+    os.getenv("GPUSTACK_MODEL_CATALOG_SOURCE", "auto").strip().lower()
+)
+
 # Whether a content kind's OFFICIAL slot is created out of service, leaving the
 # embedded content — what this build ships — to serve.
 #
@@ -758,3 +770,8 @@ BOOTSTRAP_WITH_EMBEDDED_SOURCES: Optional[bool] = (
     if _bootstrap_with_embedded_sources is None
     else _bootstrap_with_embedded_sources.lower() == "true"
 )
+
+# Optional regular expression matching safetensors tensor names that belong to
+# offloaded PLE / Engram lookup tables. When empty, GPUStack uses the built-in
+# vLLM lookup-table tensor pattern.
+LOOKUP_TABLE_TENSOR_PATTERN = os.getenv("GPUSTACK_LOOKUP_TABLE_TENSOR_PATTERN", "")

@@ -2,12 +2,10 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlencode, urlparse
 
-import aiohttp
 from sqlalchemy.orm import selectinload
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, StreamingResponse
 
-from gpustack import envs
 from gpustack.policies.worker_filters.label_matching_filter import label_matching
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.exceptions import (
@@ -47,7 +45,7 @@ from gpustack.schemas.cache_services import (
     CacheServiceUpdate,
     CacheServicesPublic,
 )
-from gpustack.schemas.common import Pagination
+from gpustack.schemas.common import DatabaseId, Pagination
 from gpustack.config.config import get_global_config
 from gpustack.schemas.clusters import Cluster
 from gpustack.schemas.models import (
@@ -72,7 +70,11 @@ from gpustack.monitoring.cache import (
     collect_cache_service_metrics,
 )
 from gpustack.server.deps import ListParamsDep, SessionDep, TenantContextDep
-from gpustack.server.worker_request import stream_to_worker
+from gpustack.server.worker_request import (
+    build_log_stream_timeout,
+    format_log_stream_exception,
+    stream_to_worker,
+)
 from gpustack.utils.grafana import resolve_grafana_base_url
 from gpustack.utils.unit import byte_to_gib
 from gpustack.worker.logs import LogOptionsDep
@@ -293,9 +295,9 @@ def _reject_placeholder_secrets(
 async def get_cache_services(
     ctx: TenantContextDep,
     params: ListParamsDep,
-    id: Optional[int] = None,
-    cluster_id: Optional[int] = None,
-    worker_id: Optional[int] = None,
+    id: Optional[DatabaseId] = None,
+    cluster_id: Optional[DatabaseId] = None,
+    worker_id: Optional[DatabaseId] = None,
     state: Optional[CacheServiceStateEnum] = None,
     provider_name: Optional[str] = None,
     search: Optional[str] = None,
@@ -475,7 +477,6 @@ async def _proxy_instance_logs(
 ):
     """Proxy the instance's container logs from its worker. The worker
     resolves the workload name from the (service, instance) id pair."""
-    timeout = aiohttp.ClientTimeout(total=envs.PROXY_TIMEOUT, sock_connect=5)
     params = {
         "tail": log_options.tail,
         "follow": log_options.follow,
@@ -490,17 +491,14 @@ async def _proxy_instance_logs(
                 message="offset cannot be combined with tail or follow"
             )
         params.update(offset=log_options.offset, limit=log_options.limit)
-    if not log_options.follow:
-        # A bounded-memory download can outlast a total request deadline.
-        timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=120)
-
-    def on_exception(e: Exception, t: aiohttp.ClientTimeout) -> tuple[str, int]:
-        msg = (
-            f"Unable to read logs: {type(e).__name__}"
-            if not isinstance(e, TimeoutError)
-            else "Log stream timed out. Please reopen the log page."
-        )
-        return f"{msg}\n", status.HTTP_500_INTERNAL_SERVER_ERROR
+    timeout = build_log_stream_timeout(
+        follow=log_options.follow,
+        timeout_seconds=(
+            request.app.state.server_config.log_stream_timeout_seconds
+            if log_options.follow
+            else None
+        ),
+    )
 
     return StreamingResponseWithStatusCode(
         stream_to_worker(
@@ -511,7 +509,7 @@ async def _proxy_instance_logs(
             no_proxy_client=request.app.state.http_client_no_proxy,
             params=params,
             timeout=timeout,
-            on_exception=on_exception,
+            on_exception=format_log_stream_exception,
             raw=True,
         ),
         media_type="application/octet-stream",

@@ -14,7 +14,8 @@ Time: rows are filtered, bucketed and tailed on ``created_at``, which the
 ingest path pins to the request's completion wall-clock. Completion order is
 the order rows become visible, so a live tail only ever grows at the top.
 
-Outcome: ``status_code`` is authoritative when the reporter carried it (the
+Outcome: the ``http_status`` column (the full HTTP status; ``status_code`` is
+upstream's two-valued outcome) is authoritative when the reporter carried it (the
 direct inference path does; the gateway token-usage plugin does not yet).
 Otherwise it is derived from what every report has — see
 ``outcome_expression``.
@@ -44,7 +45,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from gpustack.api.exceptions import ForbiddenException, InvalidException
 from gpustack.api.tenant import TenantContext
 from gpustack.routes.usage import _resolve_effective_scope
-from gpustack.schemas.common import Pagination
+from gpustack.schemas.common import DatabaseId, Pagination
 from gpustack.schemas.model_routes import ModelRoute
 from gpustack.schemas.model_usage_details import ModelUsageDetails as D
 from gpustack.schemas.request_logs import (
@@ -108,9 +109,9 @@ def request_log_filters(
     ] = None,
     status: Annotated[Optional[List[str]], Query()] = None,
     stream: Annotated[Optional[bool], Query()] = None,
-    route_id: Annotated[Optional[List[int]], Query()] = None,
-    api_key_id: Annotated[Optional[List[int]], Query()] = None,
-    user_id: Annotated[Optional[List[int]], Query()] = None,
+    route_id: Annotated[Optional[List[DatabaseId]], Query()] = None,
+    api_key_id: Annotated[Optional[List[DatabaseId]], Query()] = None,
+    user_id: Annotated[Optional[List[DatabaseId]], Query()] = None,
     search: Annotated[
         Optional[str],
         Query(description="Matches request id, upstream response id or model name."),
@@ -165,7 +166,7 @@ def _token_total() -> ColumnElement[int]:
 def outcome_expression() -> ColumnElement[str]:
     """SQL ``CASE`` yielding one of ``REQUEST_LOG_STATUSES`` per row.
 
-    With a reported ``status_code`` the answer is direct. Without one:
+    With a reported ``http_status`` the answer is direct. Without one:
 
     * ``completed`` false — the response ended before the usage report was
       observed: incomplete.
@@ -176,14 +177,14 @@ def outcome_expression() -> ColumnElement[str]:
     """
     return case(
         (
-            D.status_code == _CLIENT_CLOSED_STATUS,
+            D.http_status == _CLIENT_CLOSED_STATUS,
             literal(REQUEST_LOG_STATUS_INCOMPLETE),
         ),
-        (D.status_code >= 400, literal(REQUEST_LOG_STATUS_ERROR)),
+        (D.http_status >= 400, literal(REQUEST_LOG_STATUS_ERROR)),
         (D.completed.is_(False), literal(REQUEST_LOG_STATUS_INCOMPLETE)),
         (
             and_(
-                D.status_code.is_(None),
+                D.http_status.is_(None),
                 _token_total() == 0,
                 D.upstream_response_id.is_(None),
             ),
@@ -414,7 +415,7 @@ async def list_request_logs(
             request_id=row.request_id,
             upstream_response_id=row.upstream_response_id,
             status=outcome,
-            status_code=row.status_code,
+            status_code=row.http_status,
             type=_row_type(row.operation, categories),
             stream=bool(is_stream),
             completed=row.completed,

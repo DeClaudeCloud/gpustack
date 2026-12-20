@@ -64,6 +64,7 @@ def test_retry_excludes_main_and_subordinate_claims_but_retains_other_workloads(
         subordinate_workers=[
             SimpleNamespace(
                 worker_id=2,
+                gpu_type=None,
                 computed_resource_claim=ComputedResourceClaim(
                     ram=0,
                     vram={1: 30},
@@ -78,6 +79,70 @@ def test_retry_excludes_main_and_subordinate_claims_but_retains_other_workloads(
     assert placement.allocated(2) == Allocated(ram=0, vram={})
     assert view.allocated(1) == Allocated(ram=60, vram={0: 40})
     assert view.allocated(2) == Allocated(ram=0, vram={1: 30})
+
+
+def test_subordinate_claim_with_no_gpu_type_counts_against_every_gpu_type():
+    # GGUF never sets gpu_type on its instances or their subordinate workers,
+    # since llama-box places by raw VRAM rather than by a named GPU type. A
+    # rpc-server's claim must still be visible when some other backend (which
+    # does pass a concrete gpu_type, e.g. "cuda") asks what's free on that
+    # worker — otherwise it schedules on top of memory the rpc-server holds.
+    gguf = _instance(1)
+    gguf.gpu_type = None
+    gguf.distributed_servers = SimpleNamespace(
+        subordinate_workers=[
+            SimpleNamespace(
+                worker_id=2,
+                gpu_type=None,
+                computed_resource_claim=ComputedResourceClaim(ram=0, vram={0: 30}),
+            ),
+        ]
+    )
+    view = ResourceView([gguf])
+
+    assert view.allocated(2, "cuda") == Allocated(ram=0, vram={0: 30})
+
+
+def test_subordinate_gpu_type_wins_over_unset_parent_type():
+    # A retried placement clears the parent's gpu_type but leaves the typed
+    # subordinate claim in place. It still belongs to that subordinate's type.
+    instance = _instance(1)
+    instance.gpu_type = None
+    instance.worker_id = 9
+    instance.gpu_indexes = None
+    instance.distributed_servers = SimpleNamespace(
+        subordinate_workers=[
+            SimpleNamespace(
+                worker_id=2,
+                gpu_type="cuda",
+                computed_resource_claim=ComputedResourceClaim(ram=0, vram={0: 30}),
+            ),
+        ]
+    )
+    view = ResourceView([instance])
+
+    assert view.allocated(2, "cuda") == Allocated(ram=0, vram={0: 30})
+    assert view.allocated(2, "rocm") == Allocated(ram=0, vram={})
+    assert view.allocated(2) == Allocated(ram=0, vram={0: 30})
+
+
+def test_subordinate_without_gpu_type_uses_the_parent_type():
+    instance = _instance(1)
+    instance.worker_id = 9
+    instance.gpu_indexes = None
+    instance.distributed_servers = SimpleNamespace(
+        subordinate_workers=[
+            SimpleNamespace(
+                worker_id=2,
+                gpu_type=None,
+                computed_resource_claim=ComputedResourceClaim(ram=0, vram={0: 30}),
+            ),
+        ]
+    )
+    view = ResourceView([instance])
+
+    assert view.allocated(2, "cuda") == Allocated(ram=0, vram={0: 30})
+    assert view.allocated(2, "rocm") == Allocated(ram=0, vram={})
 
 
 def test_simulated_bindings_share_reservations_without_mutating_the_base_view():
@@ -181,6 +246,40 @@ def test_gpu_grouping_uses_shared_memory_after_reservations(ram_claim, expected_
         assert groups[0][0].allocatable_vram == 45
 
 
+@pytest.mark.parametrize(
+    "devices,gpu_type,rocm_vram,expected",
+    [
+        ([(0, "cuda", 80)], None, 0, {0: 60}),
+        ([(1, "cuda", 80)], None, 0, {1: 60}),
+        ([(0, "cuda", 80), (1, "cuda", 80)], None, 0, {0: 60, 1: 60}),
+        ([(0, "rocm", 80), (1, "cuda", 80)], "cuda", 0, {1: 60}),
+        # VRAM committed on a GPU of any type comes out of the shared memory.
+        ([(0, "rocm", 80), (1, "cuda", 80)], "cuda", 20, {1: 40}),
+        ([(0, "rocm", 80), (1, "cuda", 80)], None, 20, {0: 40, 1: 40}),
+        # Per-GPU capacity still counts only claims of the requested type.
+        ([(0, "rocm", 30), (0, "cuda", 30)], "cuda", 20, {0: 30}),
+    ],
+)
+def test_unified_memory_caps_every_reported_gpu(devices, gpu_type, rocm_vram, expected):
+    worker = _worker()
+    worker.status = WorkerStatus(
+        memory=MemoryInfo(total=100, is_unified_memory=True),
+        gpu_devices=[
+            {"index": index, "type": type_, "memory": {"total": total}}
+            for index, type_, total in devices
+        ],
+    )
+    rocm = _instance(1, ram=0, vram=rocm_vram)
+    rocm.gpu_type = "rocm"
+    resources = ResourceView(
+        [rocm] if rocm_vram else [], {1: Allocated(ram=30, vram={})}
+    )
+
+    allocatable = resources.allocatable(worker, gpu_type)
+    assert allocatable.vram == expected
+    assert allocatable.ram == 60 - rocm_vram
+
+
 def test_scheduling_policies_require_an_explicit_resource_view():
     from gpustack.scheduler.scheduler import build_candidate_selector
     from gpustack.policies.scorers.placement_scorer import PlacementScorer
@@ -273,7 +372,9 @@ def test_managed_worker_loss_keeps_main_and_headless_claims(task_state):
         workloads=[SimpleNamespace(worker_id=2, state=task_state)],
         subordinate_workers=[
             SimpleNamespace(
-                worker_id=2, computed_resource_claim=ComputedResourceClaim(vram={1: 30})
+                worker_id=2,
+                gpu_type=None,
+                computed_resource_claim=ComputedResourceClaim(vram={1: 30}),
             )
         ],
     )

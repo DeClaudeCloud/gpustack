@@ -5,18 +5,27 @@ import json
 from typing import Any, List, Optional, Union, Mapping
 
 from gpustack.api.exceptions import BadRequestException
+from gpustack.schemas.inference_backend import is_built_in_backend_custom_version
 from gpustack.schemas.models import (
     BackendEnum,
+    CategoryEnum,
     Model,
     ModelCreate,
     ModelSpecBase,
     ModelUpdate,
+    PDModeEnum,
     RoleNameEnum,
+    RoleSpec,
+    SpeculativeAlgorithmEnum,
+    find_role,
+    get_backend,
     get_backend_family,
+    role_backend_field,
 )
 from gpustack.schemas.pd_modes import iter_placeholders
 from gpustack.utils.command import find_last_parameter, flatten_to_argv
 from gpustack.validation.pd.common import effective_model_spec, model_field
+from gpustack.validation.pd.effective import argument_groups
 from gpustack.validation.pd.environment import (
     environment_pairing_factors,
     modern_nixl_hma,
@@ -66,6 +75,87 @@ def _toggle_enabled(toggle, parameters: List[str]) -> bool:
     return enabled
 
 
+def _mtp_enabled(model: ModelSpecBase, role: RoleSpec) -> Optional[bool]:
+    """Read a managed vLLM role's MTP setting, leaving ambiguous launches unknown."""
+    backend = get_backend(model, role)
+    if backend != BackendEnum.VLLM or role_backend_field(
+        role, "run_command", model.run_command
+    ):
+        return None
+    if is_built_in_backend_custom_version(
+        backend,
+        role_backend_field(role, "backend_version", model.backend_version),
+        role_backend_field(role, "image_name", model.image_name),
+    ):
+        return None
+
+    argv = flatten_to_argv(role_parameters(role, model.backend_parameters))
+    keys = {key for key, _ in argument_groups(argv, tokenized=True)}
+    if {key.partition(".")[0] for key in keys} & {
+        "--kv-transfer-config",
+        "--hf-overrides",
+        "--config",
+    }:
+        return None
+
+    config = role.speculative_config or model.speculative_config
+    structured = config.algorithm if config and config.enabled else None
+    flags = ["speculative-config", "speculative_config"]
+    has_object = "--speculative-config" in keys
+    if any(key.startswith("--speculative-config.") for key in keys):
+        # The worker emits the structured object before user CLI parameters.
+        # How vLLM merges it with dotted overrides depends on the runtime.
+        if has_object or structured is not None:
+            return None
+        method = find_last_parameter(
+            argv, [f"{flag}.method" for flag in flags], tokenized=True
+        )
+    elif has_object:
+        raw = find_last_parameter(argv, flags, tokenized=True)
+        try:
+            value = json.loads(raw) if raw is not None else None
+        except ValueError:
+            return None
+        method = value.get("method") if isinstance(value, dict) else None
+    elif structured is not None:
+        method = structured
+    else:
+        # vLLM's worker emits no speculative arguments without an algorithm.
+        return False
+
+    if method in (
+        SpeculativeAlgorithmEnum.MTP,
+        "deepseek_mtp",
+        "qwen3_next_mtp",
+        "qwen3_5_mtp",
+    ):
+        return True
+    if model.disaggregation.mode == PDModeEnum.VLLM_NIXL and method in (
+        SpeculativeAlgorithmEnum.EAGLE3,
+        SpeculativeAlgorithmEnum.NGRAM,
+    ):
+        return False
+    return None
+
+
+def one_sided_mtp_role(model: ModelSpecBase) -> Optional[str]:
+    """Name the role using MTP only when both role settings are known."""
+    if not model.disaggregation or model.disaggregation.mode not in (
+        PDModeEnum.VLLM_NIXL,
+        PDModeEnum.VLLM_MOONCAKE,
+    ):
+        return None
+    prefill = find_role(model, RoleNameEnum.PREFILL)
+    decode = find_role(model, RoleNameEnum.DECODE)
+    if prefill is None or decode is None:
+        return None
+    left = _mtp_enabled(model, prefill)
+    right = _mtp_enabled(model, decode)
+    if left is None or right is None or left == right:
+        return None
+    return prefill.name if left else decode.name
+
+
 def _check_pairing_toggles(
     backend, prefill_params, decode_params, *, resolve_hma: bool = False
 ) -> None:
@@ -77,7 +167,7 @@ def _check_pairing_toggles(
     settings must match is a fact about the engine, and a fact kept in code is
     one nobody finds when adding the next engine.
     """
-    from gpustack.server.pd_mode_catalog import get_pairing_toggles
+    from gpustack.server.pd.mode_catalog import get_pairing_toggles
 
     for toggle in get_pairing_toggles(backend):
         if resolve_hma and toggle.key == "hybrid_kv_cache_manager":
@@ -95,6 +185,88 @@ def _check_pairing_toggles(
                 f"Note that a KV connector may set this on its own — the "
                 f"divergence comes from one role carrying "
                 f"{toggle.enable_flag} and the other not."
+            )
+        )
+
+
+def epd_image_input_supported(config: Optional[Any]) -> Optional[bool]:
+    """Read explicit input modalities and known image architectures when available."""
+    from gpustack.scheduler.model_registry import detect_model_type, is_multimodal_model
+
+    if config is None:
+        return None
+    get = (
+        config.get
+        if isinstance(config, dict)
+        else lambda key: getattr(config, key, None)
+    )
+    modalities = get("input_modalities")
+    if isinstance(modalities, (list, tuple)) and modalities:
+        return "image" in {
+            value.lower() for value in modalities if isinstance(value, str)
+        }
+    if get("vision_config"):
+        return True
+
+    # The registry includes audio models in its broad multimodal set. A vision
+    # architecture or a vision section in the source config supplies the image fact.
+    architectures = get("architectures")
+    if not isinstance(architectures, (list, tuple)):
+        return None
+    known = [name for name in architectures if isinstance(name, str)]
+    image_markers = (
+        "vl",
+        "vision",
+        "qwen3_5",
+        "llava",
+        "paligemma",
+        "pixtral",
+        "mllama",
+        "idefics",
+        "fuyu",
+        "chameleon",
+        "blip",
+        "minicpmv",
+    )
+    if any(
+        is_multimodal_model([name])
+        and any(marker in name.lower() for marker in image_markers)
+        for name in known
+    ):
+        return True
+    if detect_model_type(known) in {
+        CategoryEnum.SPEECH_TO_TEXT,
+        CategoryEnum.TEXT_TO_SPEECH,
+    }:
+        return False
+    if known and all(
+        not is_multimodal_model([name])
+        and detect_model_type([name]) == CategoryEnum.LLM
+        for name in known
+    ):
+        return False
+    return None
+
+
+def _validate_epd_pair(field, roles, prefill) -> None:
+    encoder = next((role for role in roles if role.name == RoleNameEnum.ENCODER), None)
+    if encoder is None:
+        return
+    parent_version = field("backend_version")
+    encoder_version = role_backend_field(encoder, "backend_version", parent_version)
+    prefill_version = role_backend_field(prefill, "backend_version", parent_version)
+    if encoder_version and prefill_version and encoder_version != prefill_version:
+        mode = field("disaggregation").mode.value
+        if mode.startswith("sglang-"):
+            engine, connector = "SGLang", "encoder transfer"
+        elif mode.startswith("vllm-"):
+            engine, connector = "vLLM", "ECMooncake"
+        else:
+            engine, connector = "engine", "encoder transfer"
+        raise BadRequestException(
+            message=(
+                f"Encoder and Prefill must run the same {engine} version for {connector}. "
+                f"Received {encoder_version} and {prefill_version}."
             )
         )
 
@@ -126,7 +298,8 @@ def validate_role_pairing(  # noqa: C901
         return model_field(model_in, stored, name)
 
     roles = field("roles")
-    if not roles or not field("disaggregation"):
+    disaggregation = field("disaggregation")
+    if not roles or not disaggregation:
         return
 
     model_parameters = field("backend_parameters")
@@ -134,6 +307,11 @@ def validate_role_pairing(  # noqa: C901
     decode = next((r for r in roles if r.name == RoleNameEnum.DECODE.value), None)
     if prefill is None or decode is None:
         return
+
+    if disaggregation.topology == "epd" and disaggregation.mode.value.startswith(
+        ("vllm-", "sglang-")
+    ):
+        _validate_epd_pair(field, roles, prefill)
 
     prefill_params = role_parameters(prefill, model_parameters)
     decode_params = role_parameters(decode, model_parameters)

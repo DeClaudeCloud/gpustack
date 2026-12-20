@@ -184,11 +184,11 @@ Ayrıştırılmış dağıtım ve paylaşılan KV önbelleği alternatif olmakta
 
 | Mod | Önbellek yok | İşlem içi önbellek | Önbellek hizmeti |
 | --- | --- | --- | --- |
-| `vllm-nixl` (NVIDIA varsayılanı) | `NixlConnector` | `NixlConnector` + `LMCacheConnectorV1` | Yalnızca önceden doldurma: `NixlConnector` + LMCache; Yalnızca LMCache |
-| `vllm-mooncake` (NVIDIA) | `MooncakeConnector` | `MooncakeConnector` + `LMCacheConnectorV1` | `MooncakeConnector` + `MooncakeStoreConnector`; Sadece Mooncake |
+| `vllm-nixl` (NVIDIA varsayılanı) | `NixlConnector` | `NixlConnector` + `SimpleCPUOffloadConnector` | Yalnızca önceden doldurma: `NixlConnector` + LMCache; Yalnızca LMCache |
+| `vllm-mooncake` (NVIDIA) | `MooncakeConnector` | `MooncakeConnector` + `SimpleCPUOffloadConnector` | `MooncakeConnector` + `MooncakeStoreConnector`; Sadece Mooncake |
 | `vllm-ascend-mooncake` | Model seçilmiş Mooncake PD konnektörü | PD konnektörü + `SimpleCPUOffloadConnector` | PD konnektörü + `AscendStoreConnector`; Sadece Mooncake |
 
-Süreç içi LMCache alt öğesi her iki rolde de `kv_both` kullanır. Paylaşılan LMCache, yalnızca NIXL için önceden doldurmada desteklenir. MP konektörü, MultiConnector isteğin yükünü NIXL'e atadığında bile önbelleğe alınmış bir öneki yükleyebilir; ikinci eşzamansız tamamlama kod çözmeyi çökertebilir ([vLLM #53049](https://github.com/vllm-project/vllm/issues/53049)). NVIDIA Mooncake Store, ön doldurmada `kv_both` ve kod çözmede `kv_consumer` kullanır. Ascend Store, ön doldurmada `kv_producer` ve kod çözmede `kv_consumer` kullanır. Bu konfigürasyonlar [vLLM 0.29 Mooncake Store](https://docs.vllm.ai/en/v0.29.0/features/mooncake_store_connector_usage/#disaggregated-prefill-decode-xpyd) ve [vLLM-Ascend 0.23 KV havuzu](https://docs.vllm.ai/projects/ascend/en/v0.23.0/user_guide/feature_guide/kv_pool.html)'u takip etmektedir.
+Süreç içi `SimpleCPUOffloadConnector` alt öğesi her iki rolde de `kv_both` kullanır. Paylaşılan LMCache, yalnızca NIXL için önceden doldurmada desteklenir. MP konektörü, MultiConnector isteğin yükünü NIXL'e atadığında bile önbelleğe alınmış bir öneki yükleyebilir; ikinci eşzamansız tamamlama kod çözmeyi çökertebilir ([vLLM #53049](https://github.com/vllm-project/vllm/issues/53049)). NVIDIA Mooncake Store, ön doldurmada `kv_both` ve kod çözmede `kv_consumer` kullanır. Ascend Store, ön doldurmada `kv_producer` ve kod çözmede `kv_consumer` kullanır. Bu konfigürasyonlar [vLLM 0.29 Mooncake Store](https://docs.vllm.ai/en/v0.29.0/features/mooncake_store_connector_usage/#disaggregated-prefill-decode-xpyd) ve [vLLM-Ascend 0.23 KV havuzu](https://docs.vllm.ai/projects/ascend/en/v0.23.0/user_guide/feature_guide/kv_pool.html)'u takip etmektedir.
 
 Ascend, Qwen3, GLM-5 ve DeepSeek V3.1 dahil standart KV düzenleri için `MooncakeConnectorV1`'ı ve DeepSeek V4, V4 Flash ve V4 Pro gibi hibrit düzenler için `MooncakeHybridConnector`'i seçer. Seçim, dağıtım adı yerine sıkıştırılmış dikkat ve yinelenen katmanlar dahil olmak üzere önceden eğitilmiş yapılandırmayı okur. Her iki rol de aynı kayıtlı seçimi kullanır. Düzen meta verileri kullanılamıyorsa karma bağlayıcı, standart düzen geri dönüşünü yönetir. GPUStack, dağıtımın model girişleri için bu seçimi korur; böylece bir üye başladıktan sonra kullanılabilir hale gelen meta veriler, başka bir üyenin farklı bir bağlayıcı kullanmasını sağlayamaz.
 
@@ -201,6 +201,16 @@ Hizmeti ihtiyaç duyan her role ayrı bağlayın. Açılır menü hizmetleri mod
 Otomatik seçim şu anda runner'ı arka uca, hızlandırıcı çalışma ortamına ve platforma göre belirler; sürümleri PD modu veya önbellek birleştirme aralıklarına göre filtrelemez. SGLang, LMCache veya MeshFusion'ı vLLM MultiConnector yerine bayraklar ve yapılandırma dosyasıyla bağlar.
 
 NVIDIA Mooncake, çıkarım imajında aktarım motoru çalışma ortamını ve RDMA desteğini gerektirir. GPUStack runner imajları Mooncake aktarım/sona erme metriklerini de sunar; aktarım sayaçları prefill'den okunur. GPUStack benzersiz bir prefill bootstrap portu ayırıp yönlendiriciye iletir. vllm-router 0.1.15'te üyelik değişiklikleri bootstrap meta verilerini yenilemek için yönlendiriciyi yeniden başlatır; bu trafik akışını kısa süre kesebilir.
+
+### Bağımsız SGLang Router için tokenizer dosyaları { #tokenizer-files-for-the-standalone-sglang-router }
+
+Bağımsız `sgl-router`, KV Event Routing etkinleştirildiğinde önek eşleştirmesi için modelin tokenizer'ını kullanır. Yönlendirici, tokenizer dizinini Docker ve Kubernetes üzerinde salt okunur olarak bağlar.
+
+- Hugging Face ve ModelScope modelleri için Router Worker, tokenizer dosyalarını model önbelleğindeki `_tokenizers` altına indirir. Bu dosyalar model ağırlıklarından ayrı bir ModelFile kaydı kullanır.
+- Bir `local_path` modeli için, model dizinini uygun her Router Worker üzerinde belirtilen yolda erişilebilir hale getirin ve `tokenizer.json` ile `tokenizer_config.json` dosyalarını dahil edin. Yönlendirici UID ve GID 1000 olarak çalışır; dizine girme ve dosyaları okuma iznine ihtiyaç duyar. Standart sahiplikle dizin modu `0755` ve dosya modu `0644` sorunsuz çalışır. Kubernetes üzerinde GPUStack, dizin Worker biriminin bir parçasıysa salt okunur subpath, diğer düğüme yerel dizinler için ise salt okunur ana bilgisayar yolu kullanır.
+- Tarifin `--no-tokenizer` başlatma seçeneği model indirmeyi ve tokenizer bağlamayı atlar.
+
+Uzak modellerde yalnızca tokenizer indirme yolunu kullanmak için hem Sunucuyu hem de Router Worker'ı güncelleyin.
 
 ## Ağ gereksinimleri { #networking-requirements }
 
@@ -263,6 +273,8 @@ Varsayılan olarak GPUStack, dağıtımı kaydederken aşağıdaki ayarları kon
 - **`custom` modunu kullanan ayrıştırılmış bir dağıtım aynı zamanda genişletilmiş bir KV önbelleği de kullanamaz.** Diğer modlardan her biri sizin için ikisini oluşturur (bkz. [Paylaşılan bir KV önbelleğini onunla kullanma](#using-a-shared-kv-cache-with-it)); `custom` hiçbir bağlayıcı yapılandırması eklemez, bu nedenle önbelleği oluşturacak hiçbir şey yoktur; birleştirilmiş yapılandırmayı kendiniz yazın.
 - **Zamanlanmış ölçeklendirme ve ayrıştırma birleştirilemez.**
 
+`vllm-nixl` ile yinelemeli katmanları ve dikkat katmanlarını birleştiren hibrit bir model veya `vllm-mooncake` ile Qwen3 Gated DeltaNet modeli kullanırken yalnızca Prefill ya da Decode rolünde çoklu token tahmini (MTP) etkinse model değerlendirmesi bir uyarı gösterir. Önbellek düzenleri farklıysa motorlar başarıyla başlasa bile ilk KV aktarımı başarısız olabilir. İki rolde de uyumlu MTP ayarları kullanın veya her ikisinde de MTP’yi devre dışı bırakın. Çalışma zamanınız bu birleşimi destekliyorsa dağıtıma devam edebilirsiniz. Özel başlatma ayarları kullanıyorsanız çalışma zamanınızın bağlayıcı gereksinimlerini kontrol edin.
+
 `vllm-nixl` için uyumluluk kontrolleri role özgü ortam değişkenlerini içerir. `VLLM_KV_CACHE_LAYOUT` eşdeğer takma adları kabul eder (`NHD`/`LBNHC` ve `HND`/`LBHNC`). MLA modellerinde `VLLM_MLA_DISABLE` uyumlu gizli KV temsilleri üretmelidir. NIXL'in yinelenen durum aktarımı, desteklenen çalışma zamanlarında `VLLM_SSM_CONV_STATE_LAYOUT=DS` gerektirir. Parçalanmış yerel dikkat için, `VLLM_ALLOW_CHUNKED_LOCAL_ATTN_WITH_HYBRID_KV_CACHE` HMA bayraklarıyla birlikte işaretlenir. Açık dikkat arka uç seçenekleri de karşılaştırılır.
 
 Bu kontroller, her rolün moduna göre belirlenen etkin ortamı kullanır. Modele bağlı kontroller ayrıca kaynak yapılandırmasını kullanır. Bilinmeyen yapılandırmalar, çalışma zamanı sürümleri ve aktarım düzenleri `pairing_unverified` aracılığıyla raporlanır. Ağ adresleri, bağlantı noktaları, cihaz adları ve performans ayarları roller arasında farklılık gösterebilir. Deneysel düzen permütasyonu, motorun yönüne ve HMA kısıtlamalarına tabi olmaya devam eder.
@@ -276,4 +288,15 @@ Bu kontroller, her rolün moduna göre belirlenen etkin ortamı kullanır. Model
 - **Grup boşta beklerken duran üye, önceden değil bir sonraki istekte fark edilir.** Tespit istek işleme yolunda gerçekleşir; trafik yoksa bu yoldan tespit de yapılmaz. Yönlendiricinin arka plan taraması dakikada bir çalışır. Boşta geçen sürenin ardından ilk istekler yeniden denenir ve ardından arızalı üye atlanarak yönlendirilir.
 - Bir grubun tüm üyeleri aynı GPU türünü kullanmalıdır; grup karıştırma kartı türleri atomik olarak kabul edilemez.
 - Roller önceden doldurma, kod çözme ve yönlendirmeyle sınırlıdır.
-- **Öneki dikkate alan yönlendirme decode'u değil, prefill'i seçmek için kullanılır.** Paylaşılan önek prefill'de yarar sağladığından yerleşik modlar bu üyeyi yaklaşık önek eşleşmesine göre seçer. Decode, isteği tüm üretim boyunca tuttuğundan istekler dengeli ve dönüşümlü dağıtılır. `vllm-ascend-mooncake` dahil tüm yerleşik modlar açıkça `--prefill-policy cache_aware` ve `--decode-policy round_robin` ayarlar. Farklı yönlendirme politikası gerekiyorsa yönlendirici rolünün parametrelerinde bunları değiştirin.
+- **Yönlendirme politikası.** `vllm-nixl` ve `vllm-ascend-mooncake` modlarında `--enable-igw` etkinken Prefill ve Decode aynı genel politikayı kullanır. Varsayılan değer `cache_aware` olur. Bunu değiştirmek için Router rolünde `--policy` ayarlayın. Statik `vllm-mooncake` ve SGLang gibi aşama bazında politika destekleyen modlarda `--prefill-policy` ve `--decode-policy` kullanın.
+
+### İstem oluşturma isteklerinde HTTP 403 { #http-403-on-render-requests }
+
+`cache_aware` kullanıldığında vLLM Router, `/v1/chat/completions` isteğini yönlendirmeden önce hem Prefill hem de Decode motorundan istemi şablona göre oluşturmasını isteyebilir. vLLM motoru `--enable-scale-out` olmadan çalıştırılıyorsa erişim günlüğünde Router'ın gönderdiği `POST /v1/chat/completions/render` isteği için HTTP 403 görülebilir. Motorun başlatma günlüğündeki `Scale-out endpoints are disabled` iletisi, yatay ölçeklendirme uç noktalarının devre dışı olduğunu doğrular.
+
+Router bu 403 yanıtını `preparation_rejected` olarak sınıflandırır ve yedek yöntem olan `/tokenize` çağrısını atlar. Ön ek eşleşmesini puanlamak için gereken istem tokenları olmadığında Router, ilgili aşamada yükü en düşük olan çalışanı seçebilir. Asıl sohbet isteği yine de başarılı olabilir.
+
+Her iki aşamada da `cache_aware` kullanıldığında Router'ın `vllm_router_kv_routing_inputs_total{transport="pd_decode",result="preparation_rejected"}` Prometheus sayacı yalnızca Decode aşamasında reddedilen hazırlık isteklerini sayar. Bu sayaç HTTP durum kodlarını ayırt etmez ve Prefill aşamasında reddedilen istekleri veya başarısız sohbet isteklerini saymaz.
+
+- Önbelleği dikkate alan yönlendirmeye ihtiyacınız yoksa ve Router genel bir politika kullanıyorsa Router rolünde `--policy round_robin` ayarını kullanın.
+- Önbelleği dikkate alan yönlendirmeyi sürdürmek için ilgili vLLM motorlarında `--enable-scale-out` kullanmayı değerlendirin. Bu seçenek başka uç noktaları da etkinleştirdiği için önce erişim denetimlerini kontrol edin.

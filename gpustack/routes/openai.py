@@ -10,6 +10,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from openai.types import Model as OAIModel
 from openai.pagination import SyncPage
+from pydantic import TypeAdapter
 from sqlmodel import or_, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.datastructures import UploadFile
@@ -30,7 +31,10 @@ from gpustack import envs
 from gpustack.http_proxy.load_balancer import LoadBalancer
 from gpustack.observability.tracing import current_inference_span, set_span_error
 from gpustack.routes.model_common import build_category_conditions
+from gpustack.schemas.images import IMAGE_GENERATION_ENDPOINTS, ImageRequestParams
+from gpustack.schemas.config import ModelInstanceProxyModeEnum
 from gpustack.schemas.models import Model, servable_instances
+from gpustack.server.cache import delete_cache_by_key
 from gpustack.utils.model_instance_workers import (
     get_model_instance_workloads,
     model_instance_endpoints,
@@ -65,6 +69,55 @@ from gpustack.gateway.utils import (
 )
 
 logger = logging.getLogger(__name__)
+
+_STREAM_BOOL = TypeAdapter(bool)
+
+
+# A worker that is down or unroutable fails the connect quickly; the total
+# budget is for generation, which can legitimately run long. This bounds the
+# socket the server itself opens: the worker's for a direct-mode worker, the
+# local proxy listener's for a tunnel-mode one, whose connect through the
+# tunnel has its own timeouts in the websocket proxy.
+_WORKER_CONNECT_TIMEOUT = 10
+
+
+def _proxy_timeout() -> aiohttp.ClientTimeout:
+    return aiohttp.ClientTimeout(
+        total=envs.PROXY_TIMEOUT, sock_connect=_WORKER_CONNECT_TIMEOUT
+    )
+
+
+async def _get_dispatch_worker(
+    session: AsyncSession, worker_id: int
+) -> Optional[Worker]:
+    """Return the worker to dispatch to, with a current tunnel address.
+
+    The cached worker can predate its tunnel reconnecting: the cache entry is
+    dropped when the address is written, but a read that raced the write can
+    put the old row back for the cache's whole TTL. A tunnel-mode worker
+    without an address cannot be dispatched to at all, so that case is
+    re-read from the database before it is treated as disconnected.
+
+    The re-read is one attempt, in the request's own transaction: where that
+    reads from a snapshot (REPEATABLE READ, the MySQL default) it can still
+    miss an address committed after the transaction began. That request gets a
+    503, and the next one sees the address.
+    """
+    service = WorkerService(session)
+    worker = await service.get_by_id(worker_id)
+    if (
+        worker is None
+        or getattr(worker, "proxy_mode", None) != ModelInstanceProxyModeEnum.TUNNEL
+        or worker.proxy_address
+    ):
+        return worker
+    fresh = await Worker.one_by_id(session, worker_id, refresh=True)
+    if fresh is not None and fresh.proxy_address:
+        await delete_cache_by_key(service.get_by_id, worker_id, sync_coordinator=False)
+        session.expunge(fresh)
+        return fresh
+    return worker
+
 
 load_balancer = LoadBalancer()
 
@@ -196,6 +249,27 @@ async def _prefetch_owner_principals(
     return {p.id: p for p in rows}
 
 
+async def _capture_image_request_params(
+    request: Request, endpoint: str, body_json: Optional[Dict[str, Any]]
+) -> None:
+    """Keep the ``n`` and ``size`` of an image generation request for metering.
+
+    Image usage is metered per image, which the response alone cannot always
+    tell (streamed responses, ``size`` is only on the request).
+    ``request.form()`` is cached by Starlette, so this re-read is free.
+
+    Args:
+        request: The inference request.
+        endpoint: The OpenAI endpoint path after the ``v1`` prefix.
+        body_json: The parsed JSON body, or ``None`` for a multipart request.
+    """
+    if endpoint not in IMAGE_GENERATION_ENDPOINTS:
+        return
+    request.state.image_request_params = ImageRequestParams.from_mapping(
+        body_json if body_json is not None else await request.form()
+    )
+
+
 async def proxy_request_by_model(
     request: Request,
     user: CurrentUserDep,
@@ -210,6 +284,7 @@ async def proxy_request_by_model(
     """
     endpoint = re.sub(r"^.*/(?:v1|v1-openai)/", "", request.url.path)
     model_name, stream, body_json, form_data = await parse_request_body(request)
+    await _capture_image_request_params(request, endpoint, body_json)
 
     async with async_session() as session:
         # The per-user access list is a USER question, and one caller is not a
@@ -233,6 +308,7 @@ async def proxy_request_by_model(
         route_targets: List[RouteTargetResolution] = (
             await model_route_service.resolve_route_targets(model_name)
         )
+        _check_assistant_deployment(request, route_targets)
         if not route_targets:
             # resolve_route_targets filters on TargetStateEnum.ACTIVE, so an
             # empty result means either no such route or every target sitting
@@ -293,7 +369,7 @@ async def proxy_request_by_model(
                 model_instance_id=instance.id,
                 worker_id=lookup_worker_id,
             )
-        worker: Worker = await WorkerService(session).get_by_id(lookup_worker_id)
+        worker: Worker = await _get_dispatch_worker(session, lookup_worker_id)
         if not worker or getattr(worker, "deleted_at", None) is not None:
             raise InternalServerErrorException(
                 message=f"Worker with ID {lookup_worker_id} not found",
@@ -352,7 +428,7 @@ async def proxy_request_by_model(
                     no_proxy_client=request.app.state.http_client_no_proxy,
                     data=data,
                     headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=envs.PROXY_TIMEOUT),
+                    timeout=_proxy_timeout(),
                     raise_on_error=False,
                 ),
             )
@@ -392,6 +468,20 @@ def _worker_response(
         headers=_worker_response_headers(resp.headers),
         content=body,
     )
+
+
+def _check_assistant_deployment(
+    request: Request, targets: List[RouteTargetResolution]
+) -> None:
+    deployment_id = getattr(request.state, "assistant_deployment_id", None)
+    if deployment_id is not None and any(
+        target.model_id != deployment_id or target.overridden_model_name is not None
+        for target in targets
+    ):
+        raise ServiceUnavailableException(
+            message="The assistant deployment route has changed",
+            is_openai_exception=True,
+        )
 
 
 async def _request_until_disconnect(
@@ -476,6 +566,12 @@ async def parse_json_body(request: Request):
         body_json = await request.json()
         model_name = body_json.get("model")
         stream = body_json.get("stream", False)
+        if stream is None:
+            # OpenAI clients can send null, but some engines require a boolean.
+            stream = body_json["stream"] = False
+        elif isinstance(stream, str):
+            # Match the engine's boolean aliases when choosing the SSE relay.
+            stream = body_json["stream"] = _STREAM_BOOL.validate_python(stream)
         return body_json, model_name, stream
     except Exception as e:
         raise BadRequestException(
@@ -601,7 +697,7 @@ async def _stream_response(
                 no_proxy_client=no_proxy_client,
                 data=data,
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=envs.PROXY_TIMEOUT),
+                timeout=_proxy_timeout(),
             )
         ) as upstream:
             async for chunk, resp_headers, resp_status in upstream:
@@ -653,6 +749,8 @@ def filter_headers(headers, *, internal_inference: bool = False):
         "content-type",
         "transfer-encoding",
         "authorization",
+        "x-api-key",
+        "cookie",
     }
     if not internal_inference:
         # The Worker leg gets its trace context from the platform.
