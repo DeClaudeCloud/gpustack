@@ -11,6 +11,7 @@ from gpustack.gateway.client.networking_istio_io_v1alpha3_api import (
     get_ingress_fallback_envoyfilter,
 )
 from gpustack.gateway.utils import (
+    cleanup_orphaned_fallback_filters,
     ensure_fallback_filter,
     gpustack_fallback_path_header,
     gpustack_original_path_header,
@@ -311,6 +312,37 @@ async def test_ensure_fallback_filter_updates_existing_filter_on_status_code_cha
     assert status_pred["single_predicate"]["value_match"] == {"exact": "5xx"}
 
 
+@pytest.mark.asyncio
+async def test_orphan_cleanup_prunes_lb_filters_of_removed_routes():
+    api = MagicMock()
+    names = [
+        "ai-route-route-1.internal",
+        "ai-route-route-9.internal",
+        "gpustack-lb-ai-route-route-1.internal",
+        "gpustack-lb-ai-route-route-9.internal",
+        "gpustack-lb-unrelated",
+    ]
+
+    async def list_envoyfilters(namespace, label_selector):
+        if namespace != "higress-system":
+            return {"items": []}
+        return {"items": [{"metadata": {"name": name}} for name in names]}
+
+    api.list_envoyfilters = list_envoyfilters
+    api.delete_envoyfilter = AsyncMock()
+
+    await cleanup_orphaned_fallback_filters(
+        resource_namespace="gpustack",
+        gateway_namespace="higress-system",
+        expected_names=["ai-route-route-1.internal"],
+        networking_istio_api=api,
+    )
+
+    assert sorted(
+        call.kwargs["name"] for call in api.delete_envoyfilter.await_args_list
+    ) == ["ai-route-route-9.internal", "gpustack-lb-ai-route-route-9.internal"]
+
+
 def test_transformer_plugin_fallback_path_req_rules():
     # fix-4890: ai-proxy rewrites :path before upstream, so `use_original_request_uri`
     # is not enough. We snapshot :path into x-gpustack-original-path first, then on
@@ -319,6 +351,9 @@ def test_transformer_plugin_fallback_path_req_rules():
     cfg = MagicMock()
     cfg.gateway_plugin = {}
     cfg.gateway_plugin_server_url = "http://127.0.0.1"
+    cfg.get_namespace.return_value = "higress-system"
+    cfg.gateway_namespace = "higress-system"
+    cfg.get_derived_gateway_hop_marker.return_value = "gateway-hop-marker"
     _, spec = transformer_plugin(cfg)
     rules = spec.defaultConfig["reqRules"]
 

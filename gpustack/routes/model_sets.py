@@ -125,7 +125,9 @@ async def get_model_specs(
     specs = filter_specs_by_gpu(gpus or [], specs)
 
     count = len(specs)
-    total_page = math.ceil(count / params.perPage)
+    # The route returns the whole collection; the page size only shapes the
+    # metadata, so totalPage describes the payload rather than a slice.
+    total_page = int(count > 0)
     pagination = Pagination(
         page=params.page,
         perPage=params.perPage,

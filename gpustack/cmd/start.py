@@ -1,11 +1,13 @@
 import argparse
 import asyncio
+import gc
 import json
 import logging
 import multiprocessing
 import os
 import sys
-from typing import Any, Dict
+from contextlib import contextmanager
+from typing import Any, Dict, Iterator
 from urllib.parse import urlsplit
 
 import yaml
@@ -313,6 +315,18 @@ def start_cmd_options(parser_server: argparse.ArgumentParser):
         "this flag is retained for backwards compatibility with existing configurations "
         "and will be removed in a future release.",
         default=get_gpustack_env_bool("FORCE_AUTH_LOCALHOST"),
+    )
+    scheduler_validation_env = get_gpustack_env("SCHEDULER_VALIDATION")
+    server_group.add_argument(
+        "--scheduler-validation",
+        choices=("strict", "warn"),
+        default=(
+            scheduler_validation_env
+            if scheduler_validation_env and scheduler_validation_env.strip()
+            else None
+        ),
+        help="Enforce engine compatibility checks or warn and defer to the engine. "
+        "When unset, honor role and model preferences (strict by default).",
     )
     server_group.add_argument(
         "--disable-update-check",
@@ -959,6 +973,36 @@ def run(args: argparse.Namespace):
         sys.exit(1)
 
 
+@contextmanager
+def server_gc_threshold() -> Iterator[None]:
+    """Apply an optional generation 2 threshold only in the server process."""
+    value = envs.SERVER_GC_THRESHOLD2
+    if value is None:
+        yield
+        return
+
+    original = gc.get_threshold()
+    try:
+        threshold = int(value)
+        if threshold <= 0:
+            raise ValueError
+        gc.set_threshold(original[0], original[1], threshold)
+    except (ValueError, OverflowError):
+        logger.warning(
+            "GPUSTACK_SERVER_GC_THRESHOLD2 must be a positive integer in range. "
+            "Keeping GC thresholds %s.",
+            original,
+        )
+        yield
+        return
+
+    try:
+        logger.info("Server GC thresholds: %s", gc.get_threshold())
+        yield
+    finally:
+        gc.set_threshold(*original)
+
+
 def run_server(cfg: Config):
     server = Server(
         config=cfg,
@@ -966,7 +1010,8 @@ def run_server(cfg: Config):
     )
 
     try:
-        run_asyncio(server.start())
+        with server_gc_threshold():
+            run_asyncio(server.start())
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     except Exception:
@@ -1142,6 +1187,7 @@ def set_server_options(args, config_data: dict):
         "ssl_certfile",
         "ssl_ca_certfile",
         "force_auth_localhost",
+        "scheduler_validation",
         "disable_update_check",
         "disable_openapi_docs",
         "update_check_url",

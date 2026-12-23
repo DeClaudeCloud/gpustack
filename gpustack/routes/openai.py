@@ -129,11 +129,26 @@ load_balancer = LoadBalancer()
 # stays on the generic model proxy.
 _server_managed_elsewhere = {"/rerank", "/videos"}
 
+# vLLM serves these at the worker root rather than under /v1. The gateway
+# strips the version for both spellings; the direct worker proxy must do the
+# same when it rebuilds the upstream path.
+_root_model_endpoints = {
+    prefix.lstrip("/")
+    for route_prefix in openai_model_prefixes
+    if route_prefix.strip_version
+    for prefix in route_prefix.prefixes
+}
+
 
 def get_api_router() -> APIRouter:
     """Full OpenAI-compatible endpoint set, mounted at /v1."""
     router = APIRouter()
     router.add_api_route("/models", list_models, methods=["GET"])
+    # Must come before the next route, which would match "/models/" with an empty id.
+    router.add_api_route(
+        "/models/", list_models, methods=["GET"], include_in_schema=False
+    )
+    router.add_api_route("/models/{model:path}", retrieve_model, methods=["GET"])
     for rp in openai_model_prefixes:
         for endpoint in rp.prefixes:
             if endpoint in _server_managed_elsewhere:
@@ -208,6 +223,21 @@ async def list_models(
     return SyncPage[OAIModel](data=models, object="list")
 
 
+async def retrieve_model(
+    model: str,
+    request: Request,
+    user: CurrentUserDep,
+    session: SessionDep,
+    ctx: TenantContextDep,
+) -> OAIModel:
+    # Reads from list_models to apply the same access rules.
+    page = await list_models(request, user, session, ctx, categories=[], with_meta=None)
+    for oai_model in page.data:
+        if oai_model.id == model:
+            return oai_model
+    raise NotFoundException(message="Model not found", is_openai_exception=True)
+
+
 def _route_to_oai_model(
     route, principal_by_id: Dict[int, Principal], with_meta: Optional[bool]
 ) -> OAIModel:
@@ -270,6 +300,28 @@ async def _capture_image_request_params(
     )
 
 
+async def _attribute_unavailable_route(
+    model_route_service: ModelRouteService, model_route: ModelRoute
+) -> None:
+    """Attribute an unavailable route when it has exactly one local model."""
+    span = current_inference_span()
+    if not span.is_recording() or getattr(model_route, "deleted_at", None) is not None:
+        return
+
+    try:
+        model_ids = await model_route_service.get_live_target_model_ids(model_route.id)
+    except Exception:
+        logger.warning(
+            "Failed to load targets for unavailable model route %s",
+            model_route.id,
+            exc_info=True,
+        )
+        return
+
+    if len(model_ids) == 1 and model_ids[0] is not None:
+        span.set_attribute("gpustack.model_id", model_ids[0])
+
+
 async def proxy_request_by_model(
     request: Request,
     user: CurrentUserDep,
@@ -282,7 +334,7 @@ async def proxy_request_by_model(
     after the initial lookups, preventing long-lived streaming inference
     responses from holding a database connection.
     """
-    endpoint = re.sub(r"^.*/(?:v1|v1-openai)/", "", request.url.path)
+    endpoint = re.sub(r"^.*/(?:v1|v1-openai)/", "", request.url.path).lstrip("/")
     model_name, stream, body_json, form_data = await parse_request_body(request)
     await _capture_image_request_params(request, endpoint, body_json)
 
@@ -316,11 +368,13 @@ async def proxy_request_by_model(
             # misses /healthz does that to every model on it; a group with a
             # role at zero ready members does it too). 404 would tell the
             # caller a deployed model is gone and not to retry, so split them.
-            if await model_route_service.get_by_name(model_name) is None:
+            model_route = await model_route_service.get_by_name(model_name)
+            if model_route is None:
                 raise NotFoundException(
                     message="Model not found",
                     is_openai_exception=True,
                 )
+            await _attribute_unavailable_route(model_route_service, model_route)
             raise ServiceUnavailableException(
                 message="No running instances available",
                 is_openai_exception=True,
@@ -382,7 +436,7 @@ async def proxy_request_by_model(
             else f"{model_instance_prefix(instance)}.static"
         ),
     }
-    path = f"v1/{endpoint}"
+    path = endpoint if endpoint in _root_model_endpoints else f"v1/{endpoint}"
     logger.debug(
         "Proxying instance %s to Worker %s at %s:%s",
         instance.id,
@@ -751,6 +805,7 @@ def filter_headers(headers, *, internal_inference: bool = False):
         "authorization",
         "x-api-key",
         "cookie",
+        "x-gpustack-gateway-hop",
     }
     if not internal_inference:
         # The Worker leg gets its trace context from the platform.

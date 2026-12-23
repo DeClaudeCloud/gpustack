@@ -685,12 +685,15 @@ recipes:
   - repo_id: nvidia/DeepSeek-R1-0528-NVFP4-v2
     fingerprint: 8deb2f2501dfc649
     quantization_key: none
+    base_repo_id: deepseek-ai/DeepSeek-R1-0528
   - repo_id: amd/DeepSeek-R1-0528-MXFP4-MTP-MoEFP4
     fingerprint: 8deb2f2501dfc649
     quantization_key: quark
+    base_repo_id: deepseek-ai/DeepSeek-R1-0528
   - repo_id: RedHatAI/DeepSeek-R1-NVFP4-FP8-BLOCK
     fingerprint: 8deb2f2501dfc649
     quantization_key: compressed-tensors:float8
+    base_repo_id: deepseek-ai/DeepSeek-R1
   modelscope_ids:
     deepseek-ai/DeepSeek-R1: deepseek-ai/DeepSeek-R1
     deepseek-ai/DeepSeek-R1-0528: deepseek-ai/DeepSeek-R1-0528
@@ -5958,21 +5961,26 @@ recipes:
   - repo_id: nvidia/DeepSeek-V4-Flash-NVFP4
     fingerprint: 53be54a389535795
     quantization_key: fp8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Flash
   - repo_id: RedHatAI/DeepSeek-V4-Flash-NVFP4-FP8
     fingerprint: 53be54a389535795
     quantization_key: compressed-tensors:float8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Flash
   - repo_id: deepseek-ai/DeepSeek-V4-Flash-DSpark
     fingerprint: 53be54a389535795
     quantization_key: fp8
   - repo_id: Eco-Tech/DeepSeek-V4-Flash-w8a8-mtp
     fingerprint: 53be54a389535795
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: deepseek-ai/DeepSeek-V4-Flash
   - repo_id: Eco-Tech/DeepSeek-V4-Flash-0731-w8a8
     fingerprint: 53be54a389535795
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: deepseek-ai/DeepSeek-V4-Flash-0731
   - repo_id: sgl-project/DeepSeek-V4-Flash-FP8
     fingerprint: 53be54a389535795
     quantization_key: fp8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Flash
   modelscope_ids:
     deepseek-ai/DeepSeek-V4-Flash: deepseek-ai/DeepSeek-V4-Flash
     deepseek-ai/DeepSeek-V4-Flash-0731: deepseek-ai/DeepSeek-V4-Flash-0731
@@ -17385,6 +17393,102 @@ recipes:
       variant: redhat_nvfp4
     verification: upstream-verified
     quantization_key: compressed-tensors:float8
+  - name: gpustack:vllm:deepseek-ai/DeepSeek-V4-Flash:810e
+    repo_id: deepseek-ai/DeepSeek-V4-Flash
+    quantization_key: fp8
+    backend: vLLM
+    quantization: fp8
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --pipeline-parallel-size=4
+    - --kv-cache-dtype=fp8
+    - --block-size=256
+    - --max-model-len=65536
+    - --tokenizer-mode=deepseek_v4
+    - --enable-auto-tool-choice
+    - --tool-call-parser=deepseek_v4
+    - --reasoning-parser=deepseek_v4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_pp
+    strategy_label: Pipeline Parallel
+    strategy_short: PP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:deepseek-ai/DeepSeek-V4-Flash:m890
+    repo_id: deepseek-ai/DeepSeek-V4-Flash
+    quantization_key: fp8
+    backend: vLLM
+    quantization: fp8
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --pipeline-parallel-size=4
+    - --kv-cache-dtype=fp8
+    - --block-size=256
+    - --max-model-len=65536
+    - --tokenizer-mode=deepseek_v4
+    - --enable-auto-tool-choice
+    - --tool-call-parser=deepseek_v4
+    - --reasoning-parser=deepseek_v4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_pp
+    strategy_label: Pipeline Parallel
+    strategy_short: PP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Eco-Tech/DeepSeek-V4-Flash-0731-w8a8:ascend_910c
+    repo_id: Eco-Tech/DeepSeek-V4-Flash-0731-w8a8
+    source: model_scope
+    quantization_key: modelslim:w8a8_dynamic
+    backend: vLLM
+    quantization: int8
+    backend_parameters:
+    - --tensor-parallel-size=4
+    - --data-parallel-size=4
+    - --enable-expert-parallel
+    - --quantization=ascend
+    - --attention_config.indexer_kv_dtype=int8
+    - --block-size=32
+    - --max-model-len=131072
+    - --max-num-seqs=32
+    - --max-num-batched-tokens=8192
+    - --gpu-memory-utilization=0.9
+    - --tokenizer-mode=deepseek_v4
+    - --enable-auto-tool-choice
+    - --tool-call-parser=deepseek_v4
+    - --reasoning-parser=deepseek_v4
+    env:
+      HCCL_BUFFSIZE: '1024'
+      HCCL_OP_EXPANSION_MODE: AIV
+      PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 16
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp_dp_ep
+    strategy_label: Tensor Parallel + Data Parallel + Expert Parallel
+    strategy_short: TP=4, DP=4, EP
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: deepseek-ai/DeepSeek-V4-Flash-Vision-Exp
   title: DeepSeek-V4-Flash-Vision-Exp
   provider: DeepSeek
@@ -17919,18 +18023,22 @@ recipes:
   - repo_id: nvidia/DeepSeek-V4-Pro-NVFP4
     fingerprint: b1a213e9c071b815
     quantization_key: fp8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Pro
   - repo_id: deepseek-ai/DeepSeek-V4-Pro-DSpark
     fingerprint: b1a213e9c071b815
     quantization_key: fp8
   - repo_id: RedHatAI/DeepSeek-V4-Pro-NVFP4-FP8
     fingerprint: b1a213e9c071b815
     quantization_key: compressed-tensors:float8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Pro
   - repo_id: Eco-Tech/DeepSeek-V4-Pro-0813-w4a8
     fingerprint: b1a213e9c071b815
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: deepseek-ai/DeepSeek-V4-Pro-0813
   - repo_id: sgl-project/DeepSeek-V4-Pro-FP8
     fingerprint: b1a213e9c071b815
     quantization_key: fp8
+    base_repo_id: deepseek-ai/DeepSeek-V4-Pro
   modelscope_ids:
     deepseek-ai/DeepSeek-V4-Pro: deepseek-ai/DeepSeek-V4-Pro
     deepseek-ai/DeepSeek-V4-Pro-0813: deepseek-ai/DeepSeek-V4-Pro-0813
@@ -25953,6 +26061,7 @@ recipes:
   - repo_id: Eco-Tech/DeepSeek-V4.1-Flash-1017-w4a8
     fingerprint: 9c28782b82bfb6be
     quantization_key: ascend
+    base_repo_id: deepseek-ai/DeepSeek-V4.1-Flash-1017
   modelscope_ids:
     deepseek-ai/DeepSeek-V4.1-Flash-1017: deepseek-ai/DeepSeek-V4.1-Flash-1017
     deepseek-ai/DeepSeek-V4.1-Flash-1214: deepseek-ai/DeepSeek-V4.1-Flash-1214
@@ -31747,6 +31856,46 @@ recipes:
       variant: default
     verification: upstream-provided
     quantization_key: none
+  - name: gpustack:vllm:fishaudio/s2-pro:810e
+    repo_id: fishaudio/s2-pro
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:fishaudio/s2-pro:m890
+    repo_id: fishaudio/s2-pro
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Google/diffusiongemma-26B-A4B-it
   title: DiffusionGemma 26B-A4B IT
   provider: Google
@@ -31777,12 +31926,15 @@ recipes:
   - repo_id: RedHatAI/diffusiongemma-26B-A4B-it-FP8-dynamic
     fingerprint: 55cc143c108b67af
     quantization_key: compressed-tensors:float8
+    base_repo_id: Google/diffusiongemma-26B-A4B-it
   - repo_id: RedHatAI/diffusiongemma-26B-A4B-it-NVFP4
     fingerprint: 55cc143c108b67af
     quantization_key: compressed-tensors:float4
+    base_repo_id: Google/diffusiongemma-26B-A4B-it
   - repo_id: nvidia/diffusiongemma-26B-A4B-it-NVFP4
     fingerprint: 55cc143c108b67af
     quantization_key: modelopt:nvfp4
+    base_repo_id: Google/diffusiongemma-26B-A4B-it
   modelscope_ids:
     Google/diffusiongemma-26B-A4B-it: google/diffusiongemma-26B-A4B-it
     RedHatAI/diffusiongemma-26B-A4B-it-FP8-dynamic: RedHatAI/diffusiongemma-26B-A4B-it-FP8-dynamic
@@ -32194,12 +32346,15 @@ recipes:
   - repo_id: RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic
     fingerprint: 8b104bd0ffcecaa3
     quantization_key: compressed-tensors:float8
+    base_repo_id: Google/gemma-4-26B-A4B-it
   - repo_id: RedHatAI/gemma-4-26B-A4B-it-NVFP4
     fingerprint: 8b104bd0ffcecaa3
     quantization_key: compressed-tensors:float4
+    base_repo_id: Google/gemma-4-26B-A4B-it
   - repo_id: nvidia/Gemma-4-26B-A4B-NVFP4
     fingerprint: 8b104bd0ffcecaa3
     quantization_key: modelopt:nvfp4
+    base_repo_id: Google/gemma-4-26B-A4B-it
   modelscope_ids:
     Google/gemma-4-26B-A4B-it: google/gemma-4-26B-A4B-it
     RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic: RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic
@@ -35296,6 +35451,108 @@ recipes:
       variant: nvidia_nvfp4
     verification: upstream-verified
     quantization_key: modelopt:nvfp4
+  - name: gpustack:vllm:Google/gemma-4-26B-A4B-it:ascend_910b
+    repo_id: Google/gemma-4-26B-A4B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --dtype=bfloat16
+    - --max-model-len=65536
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-26B-A4B-it:ascend_910c
+    repo_id: Google/gemma-4-26B-A4B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --dtype=bfloat16
+    - --max-model-len=65536
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-26B-A4B-it:810e
+    repo_id: Google/gemma-4-26B-A4B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-26B-A4B-it:m890
+    repo_id: Google/gemma-4-26B-A4B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Google/gemma-4-31B-it
   title: Gemma 4 31B IT
   provider: Google
@@ -35325,12 +35582,15 @@ recipes:
   - repo_id: RedHatAI/gemma-4-31B-it-FP8-dynamic
     fingerprint: 256d457f8b2b4248
     quantization_key: compressed-tensors:float8
+    base_repo_id: Google/gemma-4-31B-it
   - repo_id: google/gemma-4-31B-it-qat-w4a16-ct
     fingerprint: 256d457f8b2b4248
     quantization_key: compressed-tensors:int4
+    base_repo_id: Google/gemma-4-31B-it
   - repo_id: RedHatAI/gemma-4-31B-it-FP8-block
     fingerprint: 256d457f8b2b4248
     quantization_key: compressed-tensors:float8
+    base_repo_id: Google/gemma-4-31B-it
   modelscope_ids:
     Google/gemma-4-31B-it: google/gemma-4-31B-it
     RedHatAI/gemma-4-31B-it-FP8-dynamic: RedHatAI/gemma-4-31B-it-FP8-Dynamic
@@ -36116,6 +36376,106 @@ recipes:
       variant: w4a16
     verification: upstream-verified
     quantization_key: compressed-tensors:int4
+  - name: gpustack:vllm:google/gemma-4-31B-it-qat-w4a16-ct:810e
+    repo_id: google/gemma-4-31B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:google/gemma-4-31B-it-qat-w4a16-ct:m890
+    repo_id: google/gemma-4-31B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-31B-it:ascend_910b
+    repo_id: Google/gemma-4-31B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --dtype=bfloat16
+    - --max-model-len=65536
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-31B-it:ascend_910c
+    repo_id: Google/gemma-4-31B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --dtype=bfloat16
+    - --max-model-len=65536
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Google/gemma-4-E2B-it
   title: Gemma 4 E2B IT
   provider: Google
@@ -36145,12 +36505,15 @@ recipes:
   - repo_id: RedHatAI/gemma-4-E2B-it-FP8-dynamic
     fingerprint: null
     quantization_key: null
+    base_repo_id: Google/gemma-4-E2B-it
   - repo_id: google/gemma-4-E2B-it-qat-w4a16-ct
     fingerprint: af51b8b338fa09ca
     quantization_key: compressed-tensors:int4
+    base_repo_id: Google/gemma-4-E2B-it
   - repo_id: google/gemma-4-E2B-it-qat-mobile-ct
     fingerprint: af51b8b338fa09ca
     quantization_key: compressed-tensors:int2
+    base_repo_id: Google/gemma-4-E2B-it
   modelscope_ids:
     Google/gemma-4-E2B-it: google/gemma-4-E2B-it
     google/gemma-4-E2B-it-qat-w4a16-ct: google/gemma-4-E2B-it-qat-w4a16-ct
@@ -36780,6 +37143,104 @@ recipes:
       variant: w4a16
     verification: upstream-verified
     quantization_key: compressed-tensors:int4
+  - name: gpustack:vllm:google/gemma-4-E2B-it-qat-w4a16-ct:810e
+    repo_id: google/gemma-4-E2B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:google/gemma-4-E2B-it-qat-w4a16-ct:m890
+    repo_id: google/gemma-4-E2B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-E2B-it:810e
+    repo_id: Google/gemma-4-E2B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Google/gemma-4-E2B-it:m890
+    repo_id: Google/gemma-4-E2B-it
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Google/gemma-4-E4B-it
   title: Gemma 4 E4B IT
   provider: Google
@@ -36809,12 +37270,15 @@ recipes:
   - repo_id: RedHatAI/gemma-4-E4B-it-FP8-dynamic
     fingerprint: null
     quantization_key: null
+    base_repo_id: Google/gemma-4-E4B-it
   - repo_id: google/gemma-4-E4B-it-qat-w4a16-ct
     fingerprint: 6b512f256b5bc6c0
     quantization_key: compressed-tensors:int4
+    base_repo_id: Google/gemma-4-E4B-it
   - repo_id: google/gemma-4-E4B-it-qat-mobile-ct
     fingerprint: 6b512f256b5bc6c0
     quantization_key: compressed-tensors:int2
+    base_repo_id: Google/gemma-4-E4B-it
   modelscope_ids:
     Google/gemma-4-E4B-it: google/gemma-4-E4B-it
     google/gemma-4-E4B-it-qat-w4a16-ct: google/gemma-4-E4B-it-qat-w4a16-ct
@@ -37444,6 +37908,54 @@ recipes:
       variant: w4a16
     verification: upstream-verified
     quantization_key: compressed-tensors:int4
+  - name: gpustack:vllm:google/gemma-4-E4B-it-qat-w4a16-ct:810e
+    repo_id: google/gemma-4-E4B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:google/gemma-4-E4B-it-qat-w4a16-ct:m890
+    repo_id: google/gemma-4-E4B-it-qat-w4a16-ct
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=gemma4
+    - --reasoning-parser=gemma4
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: IFM/FastPAN2
   title: FastPAN2
   provider: IFM
@@ -39648,6 +40160,46 @@ recipes:
       variant: default
     verification: upstream-provided
     quantization_key: none
+  - name: gpustack:vllm:inclusionAI/Ming-omni-tts-0.5B:ascend_910b
+    repo_id: inclusionAI/Ming-omni-tts-0.5B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --stage-overrides={"0":{"enforce_eager":true},"1":{"enforce_eager":true}}
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:inclusionAI/Ming-omni-tts-0.5B:ascend_910c
+    repo_id: inclusionAI/Ming-omni-tts-0.5B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --stage-overrides={"0":{"enforce_eager":true},"1":{"enforce_eager":true}}
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: IndexTeam/IndexTTS-2.5
   title: IndexTTS-2.5
   provider: IndexTeam
@@ -40294,6 +40846,7 @@ recipes:
   - repo_id: RedHatAI/Mellum2-12B-A2.5B-Thinking-FP8-Dynamic
     fingerprint: 1aca37d3e99f3cc4
     quantization_key: compressed-tensors:float8
+    base_repo_id: JetBrains/Mellum2-12B-A2.5B-Thinking
   modelscope_ids:
     JetBrains/Mellum2-12B-A2.5B-Thinking: JetBrains/Mellum2-12B-A2.5B-Thinking
     RedHatAI/Mellum2-12B-A2.5B-Thinking-FP8-Dynamic: RedHatAI/Mellum2-12B-A2.5B-Thinking-FP8-Dynamic
@@ -42065,6 +42618,52 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: none
+  - name: gpustack:vllm:LiquidAI/LFM2.5-8B-A1B:810e
+    repo_id: LiquidAI/LFM2.5-8B-A1B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=lfm2
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:LiquidAI/LFM2.5-8B-A1B:m890
+    repo_id: LiquidAI/LFM2.5-8B-A1B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=lfm2
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: meituan-longcat/LongCat-Image-Edit
   title: LongCat-Image-Edit
   provider: LongCat (Meituan)
@@ -42134,6 +42733,46 @@ recipes:
       variant: default
     verification: upstream-provided
     quantization_key: none
+  - name: gpustack:vllm:meituan-longcat/LongCat-Image-Edit:810e
+    repo_id: meituan-longcat/LongCat-Image-Edit
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:meituan-longcat/LongCat-Image-Edit:m890
+    repo_id: meituan-longcat/LongCat-Image-Edit
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: meta-models/Muse-Glimmer-30B
   title: Muse Glimmer 30B
   provider: Muse (Meta)
@@ -42166,9 +42805,11 @@ recipes:
   - repo_id: RedHatAI/Muse-Glimmer-30B-FP8-block
     fingerprint: 6e26791663ccdd45
     quantization_key: compressed-tensors:float8
+    base_repo_id: meta-models/Muse-Glimmer-30B
   - repo_id: Inferact/Muse-Glimmer-30B-NVFP4-W4A4
     fingerprint: 6e26791663ccdd45
     quantization_key: modelopt:nvfp4
+    base_repo_id: meta-models/Muse-Glimmer-30B
   modelscope_ids:
     meta-models/Muse-Glimmer-30B: meta-models/Muse-Glimmer-30B
     RedHatAI/Muse-Glimmer-30B-FP8-block: RedHatAI/Muse-Glimmer-30B-FP8-block
@@ -42996,9 +43637,11 @@ recipes:
   - repo_id: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
     fingerprint: af501ef26ffe0975
     quantization_key: quark
+    base_repo_id: meta-models/Muse-Spark-Open-816B-A42B
   - repo_id: meta-models/Muse-Spark-Open-816B-A42B-NVFP4
     fingerprint: null
     quantization_key: null
+    base_repo_id: meta-models/Muse-Spark-Open-816B-A42B
   modelscope_ids:
     meta-models/Muse-Spark-Open-816B-A42B: meta-models/Muse-Spark-Open-816B-A42B
     amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4: amd/Muse-Spark-Open-816B-A42B-Quark-MXFP4
@@ -47233,6 +47876,7 @@ recipes:
   - repo_id: nvidia/MiniMax-M2.7-NVFP4
     fingerprint: c3cb5fc334c2867e
     quantization_key: modelopt:nvfp4
+    base_repo_id: MiniMaxAI/MiniMax-M2.7
   modelscope_ids:
     MiniMaxAI/MiniMax-M2.7: MiniMax/MiniMax-M2.7
     nvidia/MiniMax-M2.7-NVFP4: nv-community/MiniMax-M2.7-NVFP4
@@ -48792,12 +49436,15 @@ recipes:
   - repo_id: MiniMaxAI/MiniMax-M3-MXFP8
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: mxfp8
+    base_repo_id: MiniMaxAI/MiniMax-M3
   - repo_id: nvidia/MiniMax-M3-NVFP4
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: modelopt:mixed_precision
+    base_repo_id: MiniMaxAI/MiniMax-M3
   - repo_id: amd/MiniMax-M3-MXFP4
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: quark
+    base_repo_id: MiniMaxAI/MiniMax-M3
   - repo_id: MiniMax/MiniMax-M3
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: none
@@ -48807,6 +49454,7 @@ recipes:
   - repo_id: MiniMax/MiniMax-M3-MXFP8
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: mxfp8
+    base_repo_id: MiniMaxAI/MiniMax-M3
   modelscope_ids:
     MiniMaxAI/MiniMax-M3: MiniMax/MiniMax-M3
     MiniMaxAI/MiniMax-M3-MXFP8: MiniMax/MiniMax-M3-MXFP8
@@ -53028,6 +53676,7 @@ recipes:
   - repo_id: amd/MiniMax-M3.1-Flash-Quark-MXFP4
     fingerprint: 1d9bdf6b0b0925e0
     quantization_key: quark
+    base_repo_id: MiniMaxAI/MiniMax-M3.1-Flash
   modelscope_ids:
     MiniMaxAI/MiniMax-M3.1-Flash: MiniMax/MiniMax-M3.1-Flash
     amd/MiniMax-M3.1-Flash-Quark-MXFP4: amd/MiniMax-M3.1-Flash-Quark-MXFP4
@@ -54093,9 +54742,11 @@ recipes:
   - repo_id: mistralai/Mistral-Large-4-1T-A52B-NVFP4
     fingerprint: null
     quantization_key: null
+    base_repo_id: mistralai/Mistral-Large-4-1T-A52B
   - repo_id: amd/Mistral-Large-4-1T-A52B-Quark-MXFP4
     fingerprint: null
     quantization_key: quark
+    base_repo_id: mistralai/Mistral-Large-4-1T-A52B
   modelscope_ids:
     mistralai/Mistral-Large-4-1T-A52B: mistralai/Mistral-Large-4-1T-A52B
     mistralai/Mistral-Large-4-1T-A52B-NVFP4: mistralai/Mistral-Large-4-1T-A52B-NVFP4
@@ -55726,6 +56377,46 @@ recipes:
       variant: default
     verification: upstream-provided
     quantization_key: null
+  - name: gpustack:vllm:mistralai/Voxtral-4B-TTS-2603:810e
+    repo_id: mistralai/Voxtral-4B-TTS-2603
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:mistralai/Voxtral-4B-TTS-2603:m890
+    repo_id: mistralai/Voxtral-4B-TTS-2603
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: moonshotai/Kimi-K2.5
   title: Kimi-K2.5
   provider: Moonshot AI
@@ -55755,9 +56446,11 @@ recipes:
   - repo_id: nvidia/Kimi-K2.5-NVFP4
     fingerprint: 0247bdae46cd7e54
     quantization_key: modelopt:nvfp4
+    base_repo_id: moonshotai/Kimi-K2.5
   - repo_id: amd/Kimi-K2.5-MXFP4
     fingerprint: 0247bdae46cd7e54
     quantization_key: quark
+    base_repo_id: moonshotai/Kimi-K2.5
   modelscope_ids:
     moonshotai/Kimi-K2.5: moonshotai/Kimi-K2.5
     nvidia/Kimi-K2.5-NVFP4: nv-community/Kimi-K2.5-NVFP4
@@ -57086,15 +57779,19 @@ recipes:
   - repo_id: nvidia/Kimi-K2.6-NVFP4
     fingerprint: 0247bdae46cd7e54
     quantization_key: modelopt:nvfp4
+    base_repo_id: moonshotai/Kimi-K2.6
   - repo_id: RedHatAI/Kimi-K2.6-FP8-BLOCK
     fingerprint: 0247bdae46cd7e54
     quantization_key: compressed-tensors:float8
+    base_repo_id: moonshotai/Kimi-K2.6
   - repo_id: RedHatAI/Kimi-K2.6-NVFP4
     fingerprint: 0247bdae46cd7e54
     quantization_key: compressed-tensors:float4
+    base_repo_id: moonshotai/Kimi-K2.6
   - repo_id: Eco-Tech/Kimi-K2.6-w4a8
     fingerprint: 0247bdae46cd7e54
     quantization_key: modelslim:w8a8
+    base_repo_id: moonshotai/Kimi-K2.6
   modelscope_ids:
     moonshotai/Kimi-K2.6: moonshotai/Kimi-K2.6
     nvidia/Kimi-K2.6-NVFP4: nv-community/Kimi-K2.6-NVFP4
@@ -61829,6 +62526,60 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: compressed-tensors:int4
+  - name: gpustack:vllm:moonshotai/Kimi-K2.7-Code:810e
+    repo_id: moonshotai/Kimi-K2.7-Code
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=8
+    - --trust-remote-code
+    - --max-model-len=32768
+    - --mm-encoder-tp-mode=data
+    - --enable-auto-tool-choice
+    - --tool-call-parser=kimi_k2
+    - --reasoning-parser=kimi_k2
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 8
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=8
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:moonshotai/Kimi-K2.7-Code:m890
+    repo_id: moonshotai/Kimi-K2.7-Code
+    quantization_key: compressed-tensors:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=8
+    - --trust-remote-code
+    - --max-model-len=32768
+    - --mm-encoder-tp-mode=data
+    - --enable-auto-tool-choice
+    - --tool-call-parser=kimi_k2
+    - --reasoning-parser=kimi_k2
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 8
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=8
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: moonshotai/Kimi-K3
   title: Kimi-K3
   provider: Moonshot AI
@@ -61860,12 +62611,15 @@ recipes:
   - repo_id: RedHatAI/Kimi-K3-NVFP4
     fingerprint: 0e5968d7ecf1b4cb
     quantization_key: compressed-tensors:float4
+    base_repo_id: moonshotai/Kimi-K3
   - repo_id: RedHatAI/Kimi-K3-FP8-BLOCK
     fingerprint: 0e5968d7ecf1b4cb
     quantization_key: compressed-tensors:float8
+    base_repo_id: moonshotai/Kimi-K3
   - repo_id: Eco-Tech/Kimi-K3-w4a8-mxfp-QuaRot
     fingerprint: 0e5968d7ecf1b4cb
     quantization_key: modelslim:w4a8_mxfp
+    base_repo_id: moonshotai/Kimi-K3
   modelscope_ids:
     moonshotai/Kimi-K3: moonshotai/Kimi-K3
     RedHatAI/Kimi-K3-NVFP4: RedHatAI/Kimi-K3-NVFP4
@@ -67376,9 +68130,11 @@ recipes:
   - repo_id: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8
     fingerprint: f0c123f49a11d8d1
     quantization_key: modelopt:fp8
+    base_repo_id: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16
   - repo_id: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-NVFP4
     fingerprint: f0c123f49a11d8d1
     quantization_key: modelopt:mixed_precision
+    base_repo_id: nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16
   modelscope_ids:
     nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16: nv-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16
     nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8: nv-community/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-FP8
@@ -67760,6 +68516,7 @@ recipes:
   - repo_id: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8
     fingerprint: 2818899eb805e4e8
     quantization_key: none
+    base_repo_id: nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16
   modelscope_ids:
     nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16: nv-community/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16
     nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8: nv-community/NVIDIA-Nemotron-3-Nano-30B-A3B-FP8
@@ -68020,6 +68777,7 @@ recipes:
   - repo_id: nvidia/NVIDIA-Nemotron-3-Nano-4B-FP8
     fingerprint: 9f0870ccc0008c3b
     quantization_key: none
+    base_repo_id: nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16
   modelscope_ids:
     nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16: nv-community/NVIDIA-Nemotron-3-Nano-4B-BF16
     nvidia/NVIDIA-Nemotron-3-Nano-4B-FP8: nv-community/NVIDIA-Nemotron-3-Nano-4B-FP8
@@ -68320,6 +69078,48 @@ recipes:
       variant: fp8
     verification: upstream-verified
     quantization_key: none
+  - name: gpustack:vllm:nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16:810e
+    repo_id: nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --trust-remote-code
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16:m890
+    repo_id: nvidia/NVIDIA-Nemotron-3-Nano-4B-BF16
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --trust-remote-code
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
   title: NVIDIA Nemotron-3-Super-120B-A12B
   provider: NVIDIA
@@ -68348,9 +69148,11 @@ recipes:
   - repo_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8
     fingerprint: c39a88d837786811
     quantization_key: modelopt:fp8
+    base_repo_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
   - repo_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4
     fingerprint: c39a88d837786811
     quantization_key: modelopt:mixed_precision
+    base_repo_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
   - repo_id: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-Base-BF16
     fingerprint: c39a88d837786811
     quantization_key: none
@@ -69849,9 +70651,11 @@ recipes:
   - repo_id: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4
     fingerprint: 2223ae650d03e07a
     quantization_key: modelopt_mixed
+    base_repo_id: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
   - repo_id: RedHatAI/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-FP8
     fingerprint: 2223ae650d03e07a
     quantization_key: compressed-tensors:float8
+    base_repo_id: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
   - repo_id: nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16
     fingerprint: 2223ae650d03e07a
     quantization_key: none
@@ -70872,6 +71676,7 @@ recipes:
   - repo_id: amd/gpt-oss-120b-w-mxfp4-a-fp8
     fingerprint: 3491adea00fa9eac
     quantization_key: quark
+    base_repo_id: openai/gpt-oss-120b
   modelscope_ids:
     openai/gpt-oss-120b: openai-mirror/gpt-oss-120b
     amd/gpt-oss-120b-w-mxfp4-a-fp8: amd/gpt-oss-120b-w-mxfp4-a-fp8
@@ -71548,6 +72353,50 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: mxfp4
+  - name: gpustack:vllm:openai/gpt-oss-20b:810e
+    repo_id: openai/gpt-oss-20b
+    quantization_key: mxfp4
+    backend: vLLM
+    quantization: mxfp4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=openai
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:openai/gpt-oss-20b:m890
+    repo_id: openai/gpt-oss-20b
+    quantization_key: mxfp4
+    backend: vLLM
+    quantization: mxfp4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=openai
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: openbmb/MiniCPM-OCR-1.0
   title: MiniCPM-OCR 1.0
   provider: MiniCPM (OpenBMB)
@@ -71577,9 +72426,11 @@ recipes:
   - repo_id: openbmb/MiniCPM-OCR-1.0-AWQ
     fingerprint: 91c9a18ca2b12b8d
     quantization_key: awq:int4
+    base_repo_id: openbmb/MiniCPM-OCR-1.0
   - repo_id: openbmb/MiniCPM-OCR-1.0-GPTQ
     fingerprint: 91c9a18ca2b12b8d
     quantization_key: gptq:int4
+    base_repo_id: openbmb/MiniCPM-OCR-1.0
   modelscope_ids:
     openbmb/MiniCPM-OCR-1.0: OpenBMB/MiniCPM-OCR-1.0
     openbmb/MiniCPM-OCR-1.0-AWQ: OpenBMB/MiniCPM-OCR-1.0-AWQ
@@ -72300,6 +73151,46 @@ recipes:
       variant: int8
     verification: upstream-provided
     quantization_key: null
+  - name: gpustack:vllm:Qwen/Qwen-Image:810e
+    repo_id: Qwen/Qwen-Image
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen-Image:m890
+    repo_id: Qwen/Qwen-Image
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3-235B-A22B-Instruct-2507
   title: Qwen3-235B-A22B-Instruct
   provider: Qwen
@@ -72331,6 +73222,7 @@ recipes:
   - repo_id: amd/Qwen3-235B-A22B-Instruct-2507-MXFP4
     fingerprint: ac3ba0b11f7b5539
     quantization_key: quark
+    base_repo_id: Qwen/Qwen3-235B-A22B-Instruct-2507
   modelscope_ids:
     Qwen/Qwen3-235B-A22B-Instruct-2507: Qwen/Qwen3-235B-A22B-Instruct-2507
     Qwen/Qwen3-235B-A22B-FP8: Qwen/Qwen3-235B-A22B-FP8
@@ -73616,6 +74508,52 @@ recipes:
       variant: mxfp4
     verification: upstream-verified
     quantization_key: quark
+  - name: gpustack:vllm:Qwen/Qwen3-235B-A22B-Instruct-2507:810e
+    repo_id: Qwen/Qwen3-235B-A22B-Instruct-2507
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=8
+    - --enable-auto-tool-choice
+    - --tool-call-parser=hermes
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 8
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=8
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-235B-A22B-Instruct-2507:m890
+    repo_id: Qwen/Qwen3-235B-A22B-Instruct-2507
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=8
+    - --enable-auto-tool-choice
+    - --tool-call-parser=hermes
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 8
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=8
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3-ASR-1.7B
   title: Qwen3-ASR-1.7B
   provider: Qwen
@@ -73732,6 +74670,110 @@ recipes:
       variant: default
     verification: upstream-supported
     quantization_key: none
+  - name: gpustack:vllm:Qwen/Qwen3-ASR-1.7B:810e
+    repo_id: Qwen/Qwen3-ASR-1.7B
+    quantization_key: none
+    backend: vLLM
+    quantization: fp16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-num-batched-tokens=2048
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-ASR-1.7B:m890
+    repo_id: Qwen/Qwen3-ASR-1.7B
+    quantization_key: none
+    backend: vLLM
+    quantization: fp16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-num-batched-tokens=2048
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-ASR-1.7B:ascend_910c
+    repo_id: Qwen/Qwen3-ASR-1.7B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=bfloat16
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-ASR-1.7B:ascend_910b
+    repo_id: Qwen/Qwen3-ASR-1.7B
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-ASR-1.7B:ascend_910c
+    repo_id: Qwen/Qwen3-ASR-1.7B
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3-Reranker-0.6B
   title: Qwen3-Reranker-0.6B (Ascend historical deployment)
   provider: Qwen
@@ -74036,6 +75078,103 @@ recipes:
       variant: voicedesign-1.7b
     verification: upstream-provided
     quantization_key: none
+  - name: gpustack:vllm:Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice:ascend_910c
+    repo_id: Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice:ascend_910b
+    repo_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice:ascend_910c
+    repo_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign:810e
+    repo_id: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign:m890
+    repo_id: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3-VL-235B-A22B-Instruct
   title: Qwen3-VL-235B-A22B-Instruct
   provider: Qwen
@@ -74065,18 +75204,23 @@ recipes:
   - repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct-FP8
     fingerprint: f86da4ebf8bc3cf1
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct
   - repo_id: nvidia/Qwen3-VL-235B-A22B-Instruct-NVFP4
     fingerprint: f86da4ebf8bc3cf1
     quantization_key: modelopt:nvfp4
+    base_repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct
   - repo_id: RedHatAI/Qwen3-VL-235B-A22B-Instruct-FP8-dynamic
     fingerprint: f86da4ebf8bc3cf1
     quantization_key: compressed-tensors:float8
+    base_repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct
   - repo_id: RedHatAI/Qwen3-VL-235B-A22B-Instruct-FP8-block
     fingerprint: f86da4ebf8bc3cf1
     quantization_key: compressed-tensors:float8
+    base_repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct
   - repo_id: RedHatAI/Qwen3-VL-235B-A22B-Instruct-NVFP4
     fingerprint: f86da4ebf8bc3cf1
     quantization_key: compressed-tensors:float4
+    base_repo_id: Qwen/Qwen3-VL-235B-A22B-Instruct
   modelscope_ids:
     Qwen/Qwen3-VL-235B-A22B-Instruct: Qwen/Qwen3-VL-235B-A22B-Instruct
     Qwen/Qwen3-VL-235B-A22B-Instruct-FP8: Qwen/Qwen3-VL-235B-A22B-Instruct-FP8
@@ -79598,6 +80742,92 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: none
+  - name: gpustack:sglang:Qwen/Qwen3-VL-30B-A3B-Instruct:ascend_910b
+    repo_id: Qwen/Qwen3-VL-30B-A3B-Instruct
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=4
+    - --device=npu
+    - --dtype=bfloat16
+    - --enable-multimodal
+    - --attention-backend=ascend
+    - --mm-attention-backend=ascend_attn
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 4
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-VL-30B-A3B-Instruct:ascend_910c
+    repo_id: Qwen/Qwen3-VL-30B-A3B-Instruct
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=4
+    - --device=npu
+    - --dtype=bfloat16
+    - --enable-multimodal
+    - --attention-backend=ascend
+    - --mm-attention-backend=ascend_attn
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 4
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-30B-A3B-Instruct:ascend_910b
+    repo_id: Qwen/Qwen3-VL-30B-A3B-Instruct
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --dtype=bfloat16
+    - --enable-expert-parallel
+    - --mm-encoder-tp-mode=data
+    - --mm-processor-cache-gb=0
+    - --no-enable-prefix-caching
+    - --max-model-len=65536
+    - --max-num-batched-tokens=16384
+    - --max-num-seqs=32
+    - --gpu-memory-utilization=0.9
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --additional-config={"enable_fused_mc2":1}
+    env:
+      HCCL_BUFFSIZE: '1024'
+      HCCL_OP_EXPANSION_MODE: AIV
+      PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp_ep
+    strategy_label: Tensor Parallel + Expert Parallel
+    strategy_short: TP=2, EP
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3-VL-Embedding-2B
   title: Qwen3-VL-Embedding-2B
   provider: Qwen
@@ -79682,6 +80912,52 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: none
+  - name: gpustack:vllm:Qwen/Qwen3-VL-Embedding-2B:810e
+    repo_id: Qwen/Qwen3-VL-Embedding-2B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --max-model-len=32768
+    - --enforce-eager
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-Embedding-2B:m890
+    repo_id: Qwen/Qwen3-VL-Embedding-2B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --max-model-len=32768
+    - --enforce-eager
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.5-122B-A10B
   title: Qwen3.5-122B-A10B
   provider: Qwen
@@ -79711,12 +80987,15 @@ recipes:
   - repo_id: Qwen/Qwen3.5-122B-A10B-FP8
     fingerprint: 92dbc4bfd1f91354
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.5-122B-A10B
   - repo_id: Qwen/Qwen3.5-122B-A10B-GPTQ-Int4
     fingerprint: 92dbc4bfd1f91354
     quantization_key: gptq:int4
+    base_repo_id: Qwen/Qwen3.5-122B-A10B
   - repo_id: RedHatAI/Qwen3.5-122B-A10B-FP8-dynamic
     fingerprint: 92dbc4bfd1f91354
     quantization_key: compressed-tensors:float8
+    base_repo_id: Qwen/Qwen3.5-122B-A10B
   modelscope_ids:
     Qwen/Qwen3.5-122B-A10B: Qwen/Qwen3.5-122B-A10B
     Qwen/Qwen3.5-122B-A10B-FP8: Qwen/Qwen3.5-122B-A10B-FP8
@@ -81653,6 +82932,56 @@ recipes:
       variant: redhat_fp8
     verification: upstream-verified
     quantization_key: compressed-tensors:float8
+  - name: gpustack:vllm:Qwen/Qwen3.5-122B-A10B-GPTQ-Int4:810e
+    repo_id: Qwen/Qwen3.5-122B-A10B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-122B-A10B-GPTQ-Int4:m890
+    repo_id: Qwen/Qwen3.5-122B-A10B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.5-27B
   title: Qwen3.5-27B
   provider: Qwen
@@ -81682,12 +83011,15 @@ recipes:
   - repo_id: Qwen/Qwen3.5-27B-FP8
     fingerprint: 5efca2778ceed231
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.5-27B
   - repo_id: Qwen/Qwen3.5-27B-GPTQ-Int4
     fingerprint: 5efca2778ceed231
     quantization_key: gptq:int4
+    base_repo_id: Qwen/Qwen3.5-27B
   - repo_id: Eco-Tech/Qwen3.5-27B-w8a8-mtp
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.5-27B
   modelscope_ids:
     Qwen/Qwen3.5-27B: Qwen/Qwen3.5-27B
     Qwen/Qwen3.5-27B-FP8: Qwen/Qwen3.5-27B-FP8
@@ -82202,6 +83534,108 @@ recipes:
       variant: gptq_int4
     verification: upstream-verified
     quantization_key: gptq:int4
+  - name: gpustack:vllm:Qwen/Qwen3.5-27B-GPTQ-Int4:810e
+    repo_id: Qwen/Qwen3.5-27B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=float16
+    - --mm-encoder-tp-mode=data
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-27B-GPTQ-Int4:m890
+    repo_id: Qwen/Qwen3.5-27B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=float16
+    - --mm-encoder-tp-mode=data
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-27B:810e
+    repo_id: Qwen/Qwen3.5-27B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --mm-encoder-tp-mode=data
+    - --max-num-seqs=256
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-27B:m890
+    repo_id: Qwen/Qwen3.5-27B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --mm-encoder-tp-mode=data
+    - --max-num-seqs=256
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.5-397B-A17B
   title: Qwen3.5-397B
   provider: Qwen
@@ -82231,30 +83665,39 @@ recipes:
   - repo_id: nvidia/Qwen3.5-397B-A17B-NVFP4
     fingerprint: f5a875bb42c86982
     quantization_key: modelopt:nvfp4
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: RedHatAI/Qwen3.5-397B-A17B-FP8-dynamic
     fingerprint: f5a875bb42c86982
     quantization_key: compressed-tensors:float8
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Qwen/Qwen3.5-397B-A17B-GPTQ-Int4
     fingerprint: f5a875bb42c86982
     quantization_key: gptq:int4
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: amd/Qwen3.5-397B-A17B-MXFP4
     fingerprint: f5a875bb42c86982
     quantization_key: quark
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Eco-Tech/Qwen3.5-397B-A17B-w8a8-mtp
     fingerprint: f5a875bb42c86982
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Eco-Tech/Qwen3.5-397B-A17B-w4a4-mxfp4
     fingerprint: f5a875bb42c86982
     quantization_key: modelslim:w4a4_mxfp4
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Eco-Tech/Qwen3.5-397B-A17B-w8a8-mxfp8
     fingerprint: f5a875bb42c86982
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Eco-Tech/Qwen3.5-397B-A17B-w4a8-mtp
     fingerprint: f5a875bb42c86982
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   - repo_id: Eco-Tech/Qwen3.5-397B-A17B-w4a8c8-mxfp
     fingerprint: f5a875bb42c86982
     quantization_key: modelslim:w4a8_mxfp
+    base_repo_id: Qwen/Qwen3.5-397B-A17B
   modelscope_ids:
     Qwen/Qwen3.5-397B-A17B: Qwen/Qwen3.5-397B-A17B
     nvidia/Qwen3.5-397B-A17B-NVFP4: nv-community/Qwen3.5-397B-A17B-NVFP4
@@ -88172,6 +89615,56 @@ recipes:
       variant: gptq_int4
     verification: upstream-verified
     quantization_key: gptq:int4
+  - name: gpustack:vllm:Qwen/Qwen3.5-397B-A17B-GPTQ-Int4:810e
+    repo_id: Qwen/Qwen3.5-397B-A17B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=4
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-397B-A17B-GPTQ-Int4:m890
+    repo_id: Qwen/Qwen3.5-397B-A17B-GPTQ-Int4
+    quantization_key: gptq:int4
+    backend: vLLM
+    quantization: int4
+    backend_parameters:
+    - --tensor-parallel-size=4
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.6-27B
   title: Qwen3.6-27B
   provider: Qwen
@@ -88201,18 +89694,23 @@ recipes:
   - repo_id: Qwen/Qwen3.6-27B-FP8
     fingerprint: 5efca2778ceed231
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.6-27B
   - repo_id: nvidia/Qwen3.6-27B-NVFP4
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:mixed_precision
+    base_repo_id: Qwen/Qwen3.6-27B
   - repo_id: RedHatAI/Qwen3.6-27B-FP8
     fingerprint: 5efca2778ceed231
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.6-27B
   - repo_id: Eco-Tech/Qwen3.6-27B-w8a8c8-mxfp8
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.6-27B
   - repo_id: Eco-Tech/Qwen3.6-27B-w8a8
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.6-27B
   modelscope_ids:
     Qwen/Qwen3.6-27B: Qwen/Qwen3.6-27B
     Qwen/Qwen3.6-27B-FP8: Qwen/Qwen3.6-27B-FP8
@@ -89848,6 +91346,50 @@ recipes:
       variant: redhat_fp8
     verification: upstream-verified
     quantization_key: fp8
+  - name: gpustack:sglang:Qwen/Qwen3.6-27B-FP8:810e
+    repo_id: Qwen/Qwen3.6-27B-FP8
+    quantization_key: fp8
+    backend: SGLang
+    quantization: fp8
+    backend_parameters:
+    - --tp-size=1
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3.6-27B-FP8:m890
+    repo_id: Qwen/Qwen3.6-27B-FP8
+    quantization_key: fp8
+    backend: SGLang
+    quantization: fp8
+    backend_parameters:
+    - --tp-size=1
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.6-35B-A3B
   title: Qwen3.6-35B-A3B
   provider: Qwen
@@ -89877,27 +91419,35 @@ recipes:
   - repo_id: Qwen/Qwen3.6-35B-A3B-FP8
     fingerprint: b62b26e565a670d5
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: nvidia/Qwen3.6-35B-A3B-NVFP4
     fingerprint: b62b26e565a670d5
     quantization_key: modelopt:mixed_precision
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: RedHatAI/Qwen3.6-35B-A3B-NVFP4
     fingerprint: b62b26e565a670d5
     quantization_key: compressed-tensors:float4
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: RedHatAI/Qwen3.6-35B-A3B-FP8-dynamic
     fingerprint: b62b26e565a670d5
     quantization_key: compressed-tensors:float8
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: RedHatAI/Qwen3.6-35B-A3B-FP8
     fingerprint: b62b26e565a670d5
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: Eco-Tech/Qwen3.6-35B-A3B-w8a8
     fingerprint: b62b26e565a670d5
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: Eco-Tech/Qwen3.6-35B-A3B-w8a8-mxfp8
     fingerprint: b62b26e565a670d5
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   - repo_id: Eco-Tech/Qwen3.6-35B-A3B-w8a8c8-mxfp8
     fingerprint: b62b26e565a670d5
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.6-35B-A3B
   modelscope_ids:
     Qwen/Qwen3.6-35B-A3B: Qwen/Qwen3.6-35B-A3B
     Qwen/Qwen3.6-35B-A3B-FP8: Qwen/Qwen3.6-35B-A3B-FP8
@@ -97021,6 +98571,97 @@ recipes:
       variant: redhat_nvfp4
     verification: upstream-verified
     quantization_key: compressed-tensors:float4
+  - name: gpustack:vllm:Eco-Tech/Qwen3.6-35B-A3B-w8a8:ascend_910b
+    repo_id: Eco-Tech/Qwen3.6-35B-A3B-w8a8
+    source: model_scope
+    quantization_key: modelslim:w8a8_dynamic
+    backend: vLLM
+    quantization: int8
+    backend_parameters:
+    - --tensor-parallel-size=2
+    - --quantization=ascend
+    - --enable-expert-parallel
+    - --safetensors-load-strategy=lazy
+    - --mm-encoder-tp-mode=data
+    - --max-model-len=135168
+    - --max-num-batched-tokens=4096
+    - --max-num-seqs=128
+    - --gpu-memory-utilization=0.9
+    - --compilation-config={"cudagraph_mode":"FULL_DECODE_ONLY"}
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    env:
+      HCCL_BUFFSIZE: '1024'
+      HCCL_OP_EXPANSION_MODE: AIV
+      PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp_ep
+    strategy_label: Tensor Parallel + Expert Parallel
+    strategy_short: TP=2, EP
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3.6-35B-A3B:ascend_910b
+    repo_id: Qwen/Qwen3.6-35B-A3B
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=2
+    - --device=npu
+    - --dtype=bfloat16
+    - --enable-multimodal
+    - --attention-backend=ascend
+    - --mm-attention-backend=ascend_attn
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3.6-35B-A3B:ascend_910c
+    repo_id: Qwen/Qwen3.6-35B-A3B
+    quantization_key: none
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=2
+    - --device=npu
+    - --dtype=bfloat16
+    - --enable-multimodal
+    - --attention-backend=ascend
+    - --mm-attention-backend=ascend_attn
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen3.8-27B
   title: Qwen3.8-27B
   provider: Qwen
@@ -97052,33 +98693,43 @@ recipes:
   - repo_id: Qwen/Qwen3.8-27B-FP8
     fingerprint: 5efca2778ceed231
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: Inferact/Qwen3.8-27B-NVFP4
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:nvfp4
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: nvidia/Qwen3.8-27B-NVFP4
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:mixed_precision
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: RedHatAI/Qwen3.8-27B-INT4
     fingerprint: 5efca2778ceed231
     quantization_key: compressed-tensors:int4
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: RedHatAI/Qwen3.8-27B-MXFP4
     fingerprint: 5efca2778ceed231
     quantization_key: compressed-tensors:float4
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: Eco-Tech/Qwen3.8-27B-w8a8
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: Eco-Tech/Qwen3.8-27B-w8a8c8-mxfp8
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: Eco-Tech/Qwen3.8-27B-w8a8-mxfp8
     fingerprint: 5efca2778ceed231
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: RadixArk/Qwen3.8-27B-NVFP4
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:mixed_precision
+    base_repo_id: Qwen/Qwen3.8-27B
   - repo_id: RadixArk/Qwen3.8-27B-NVFP4-BF16-LMHead
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:mixed_precision
+    base_repo_id: Qwen/Qwen3.8-27B
   modelscope_ids:
     Qwen/Qwen3.8-27B: Qwen/Qwen3.8-27B
     Qwen/Qwen3.8-27B-FP8: Qwen/Qwen3.8-27B-FP8
@@ -100995,6 +102646,58 @@ recipes:
       variant: nvfp4_nvidia
     verification: upstream-verified
     quantization_key: modelopt:mixed_precision
+  - name: gpustack:vllm:Qwen/Qwen3.8-27B:810e
+    repo_id: Qwen/Qwen3.8-27B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --mm-encoder-tp-mode=data
+    - --max-num-seqs=256
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.8-27B:m890
+    repo_id: Qwen/Qwen3.8-27B
+    quantization_key: none
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --mm-encoder-tp-mode=data
+    - --max-num-seqs=256
+    - --max-model-len=65536
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: Qwen/Qwen4-35B-A3B
   title: Qwen4-35B-A3B
   provider: ''
@@ -101021,6 +102724,7 @@ recipes:
   - repo_id: Qwen/Qwen4-35B-A3B-FP8
     fingerprint: 53c843ed01ed6d8b
     quantization_key: fp8
+    base_repo_id: Qwen/Qwen4-35B-A3B
   modelscope_ids:
     Qwen/Qwen4-35B-A3B: Qwen/Qwen4-35B-A3B
     Qwen/Qwen4-35B-A3B-FP8: Qwen/Qwen4-35B-A3B-FP8
@@ -101302,9 +103006,11 @@ recipes:
   - repo_id: RadixArk/DaisyRose-27B-FP8
     fingerprint: 5efca2778ceed231
     quantization_key: fp8
+    base_repo_id: RadixArk/DaisyRose-27B
   - repo_id: RadixArk/DaisyRose-27B-NVFP4
     fingerprint: 5efca2778ceed231
     quantization_key: modelopt:mixed_precision
+    base_repo_id: RadixArk/DaisyRose-27B
   modelscope_ids:
     RadixArk/DaisyRose-27B: RadixArk/DaisyRose-27B
     RadixArk/DaisyRose-27B-FP8: RadixArk/DaisyRose-27B-FP8
@@ -102498,6 +104204,7 @@ recipes:
   - repo_id: RecursiveSI/flint-nvfp4-gguf
     fingerprint: null
     quantization_key: null
+    base_repo_id: RecursiveSI/flint
   modelscope_ids:
     RecursiveSI/flint: RecursiveSI/flint
     RecursiveSI/flint-nvfp4-gguf: RecursiveSI/flint-nvfp4-gguf
@@ -102657,9 +104364,11 @@ recipes:
   - repo_id: reflection/Beam-1.0-501B-A23B-NVFP4
     fingerprint: 1c68796e7d73cebd
     quantization_key: modelopt:nvfp4
+    base_repo_id: reflection/Beam-1.0-501B-A23B
   - repo_id: reflection/Beam-1.0-501B-A23B-FP8
     fingerprint: 1c68796e7d73cebd
     quantization_key: compressed-tensors:float8
+    base_repo_id: reflection/Beam-1.0-501B-A23B
   modelscope_ids:
     reflection/Beam-1.0-501B-A23B: reflection-Community/Beam-1.0-501B-A23B
     reflection/Beam-1.0-501B-A23B-NVFP4: reflection-Community/Beam-1.0-501B-A23B-NVFP4
@@ -104081,6 +105790,7 @@ recipes:
   - repo_id: ricursiveAI/Ripple-65B-Preview-NVFP4
     fingerprint: 6e8c9319425b3299
     quantization_key: modelopt:nvfp4
+    base_repo_id: ricursiveAI/Ripple-65B-Preview
   modelscope_ids:
     ricursiveAI/Ripple-65B-Preview: ricursiveAI/Ripple-65B-Preview
     ricursiveAI/Ripple-65B-Preview-NVFP4: ricursiveAI/Ripple-65B-Preview-NVFP4
@@ -104331,12 +106041,15 @@ recipes:
   - repo_id: stepfun-ai/Step-3.5-Flash-FP8
     fingerprint: 16dd0094274f8704
     quantization_key: fp8
+    base_repo_id: stepfun-ai/Step-3.5-Flash
   - repo_id: stepfun-ai/Step-3.5-Flash-INT4
     fingerprint: 16dd0094274f8704
     quantization_key: none
+    base_repo_id: stepfun-ai/Step-3.5-Flash
   - repo_id: stepfun-ai/Step-3.5-Flash-INT8
     fingerprint: null
     quantization_key: null
+    base_repo_id: stepfun-ai/Step-3.5-Flash
   modelscope_ids:
     stepfun-ai/Step-3.5-Flash: stepfun-ai/Step-3.5-Flash
     stepfun-ai/Step-3.5-Flash-FP8: stepfun-ai/Step-3.5-Flash-FP8
@@ -105887,6 +107600,7 @@ recipes:
   - repo_id: Eco-Tech/Step-5-Preview-w8a8-mxfp8
     fingerprint: 8d46896662be2241
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: stepfun-ai/Step-5-Preview
   modelscope_ids:
     stepfun-ai/Step-5-Preview: stepfun-ai/Step-5-Preview
     Eco-Tech/Step-5-Preview-w8a8-mxfp8: Eco-Tech/Step-5-Preview-w8a8-mxfp8
@@ -106117,9 +107831,11 @@ recipes:
   - repo_id: tencent/Hy3-FP8
     fingerprint: d9617fb46c19e628
     quantization_key: fp8
+    base_repo_id: tencent/Hy3
   - repo_id: RedHatAI/Hy3-NVFP4-FP8
     fingerprint: d9617fb46c19e628
     quantization_key: compressed-tensors:float8
+    base_repo_id: tencent/Hy3
   modelscope_ids:
     tencent/Hy3: Tencent-Hunyuan/Hy3
     tencent/Hy3-FP8: Tencent-Hunyuan/Hy3-FP8
@@ -108119,6 +109835,52 @@ recipes:
     verification: upstream-provided
     strategy_short: Text and Image to Video
     quantization_key: null
+  - name: gpustack:vllm:Wan-AI/Wan2.2-T2V-A14B-Diffusers:810e
+    repo_id: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --tensor-parallel-size=2
+    - --stage-overrides={"0":{"devices":"0,1"}}
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Wan-AI/Wan2.2-T2V-A14B-Diffusers:m890
+    repo_id: Wan-AI/Wan2.2-T2V-A14B-Diffusers
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --tensor-parallel-size=2
+    - --stage-overrides={"0":{"devices":"0,1"}}
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: XiaomiMiMo/MiMo-V2.5
   title: MiMo-V2.5
   provider: MiMo (Xiaomi)
@@ -110971,12 +112733,15 @@ recipes:
   - repo_id: zai-org/GLM-4.6-FP8
     fingerprint: fd7e7677b658d466
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-4.6
   - repo_id: RedHatAI/GLM-4.6-FP8-dynamic
     fingerprint: fd7e7677b658d466
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-4.6
   - repo_id: RedHatAI/GLM-4.6-FP8
     fingerprint: fd7e7677b658d466
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-4.6
   modelscope_ids:
     zai-org/GLM-4.6: ZhipuAI/GLM-4.6
     zai-org/GLM-4.6-FP8: ZhipuAI/GLM-4.6-FP8
@@ -113411,6 +115176,7 @@ recipes:
   - repo_id: zai-org/GLM-4.7-FP8
     fingerprint: fd7e7677b658d466
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-4.7
   modelscope_ids:
     zai-org/GLM-4.7: ZhipuAI/GLM-4.7
     zai-org/GLM-4.7-FP8: ZhipuAI/GLM-4.7-FP8
@@ -114659,9 +116425,11 @@ recipes:
   - repo_id: zai-org/GLM-5.1-FP8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: fp8
+    base_repo_id: zai-org/GLM-5.1
   - repo_id: amd/GLM-5.1-MXFP4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: quark
+    base_repo_id: zai-org/GLM-5.1
   modelscope_ids:
     zai-org/GLM-5.1: ZhipuAI/GLM-5.1
     zai-org/GLM-5.1-FP8: ZhipuAI/GLM-5.1-FP8
@@ -115997,21 +117765,27 @@ recipes:
   - repo_id: zai-org/GLM-5.2-FP8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: fp8
+    base_repo_id: zai-org/GLM-5.2
   - repo_id: amd/GLM-5.2-MXFP4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: quark
+    base_repo_id: zai-org/GLM-5.2
   - repo_id: nvidia/GLM-5.2-NVFP4
     fingerprint: 1143606c9fa1aa58
     quantization_key: modelopt:nvfp4
+    base_repo_id: zai-org/GLM-5.2
   - repo_id: RedHatAI/GLM-5.2-NVFP4-FP8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-5.2
   - repo_id: RedHatAI/GLM-5.2-FP8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: fp8
+    base_repo_id: zai-org/GLM-5.2
   - repo_id: RedHatAI/GLM-5.2-NVFP4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: compressed-tensors:float8
+    base_repo_id: zai-org/GLM-5.2
   modelscope_ids:
     zai-org/GLM-5.2: ZhipuAI/GLM-5.2
     zai-org/GLM-5.2-FP8: ZhipuAI/GLM-5.2-FP8
@@ -121316,24 +123090,31 @@ recipes:
   - repo_id: Inferact/GLM-5.3-NVFP4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: modelopt:nvfp4
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: gpustack/GLM-5.3-W4A8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: compressed-tensors:int4
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: zai-org/GLM-5.3-BF16
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: none
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: Eco-Tech/GLM-5.3-w8a8c8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: modelslim:w8a8_dynamic
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: Eco-Tech/GLM-5.3-W8A8C8-mxfp8
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: modelslim:w8a8_mxfp8
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: Eco-Tech/GLM-5.3-w4a4c8-mxfp4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: modelslim:w4a4_mxfp4
+    base_repo_id: zai-org/GLM-5.3
   - repo_id: RadixArk/GLM-5.3-NVFP4
     fingerprint: 6fd7524fb9d6efd8
     quantization_key: modelopt:nvfp4
+    base_repo_id: zai-org/GLM-5.3
   modelscope_ids:
     zai-org/GLM-5.3: ZhipuAI/GLM-5.3
     Inferact/GLM-5.3-NVFP4: Inferact/GLM-5.3-NVFP4
@@ -125656,9 +127437,11 @@ recipes:
   - repo_id: nvidia/GLM-5.3-Flash-NVFP4
     fingerprint: 7190424292e6aad9
     quantization_key: modelopt:nvfp4
+    base_repo_id: zai-org/GLM-5.3-Flash
   - repo_id: RadixArk/GLM-5.3-Flash-NVFP4
     fingerprint: 7190424292e6aad9
     quantization_key: modelopt:nvfp4
+    base_repo_id: zai-org/GLM-5.3-Flash
   modelscope_ids:
     zai-org/GLM-5.3-Flash: ZhipuAI/GLM-5.3-Flash
     nvidia/GLM-5.3-Flash-NVFP4: nv-community/GLM-5.3-Flash-NVFP4
@@ -127028,6 +128811,50 @@ recipes:
       variant: default
     verification: upstream-verified
     quantization_key: null
+  - name: gpustack:vllm:zai-org/GLM-Image:810e
+    repo_id: zai-org/GLM-Image
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --deploy-config=glm_image.yaml
+    - --trust-remote-code
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: multi_stage
+    strategy_label: Multi-stage
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:zai-org/GLM-Image:m890
+    repo_id: zai-org/GLM-Image
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --deploy-config=glm_image.yaml
+    - --trust-remote-code
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 2
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: multi_stage
+    strategy_label: Multi-stage
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
 - name: zai-org/GLM-TTS
   title: GLM-TTS
   provider: GLM (Z-AI)
@@ -127099,3 +128926,1297 @@ recipes:
       variant: default
     verification: upstream-provided
     quantization_key: null
+  - name: gpustack:vllm:zai-org/GLM-TTS:810e
+    repo_id: zai-org/GLM-TTS
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --trust-remote-code
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:zai-org/GLM-TTS:m890
+    repo_id: zai-org/GLM-TTS
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --omni
+    - --trust-remote-code
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: BAAI/bge-m3
+  title: BGE-M3
+  categories:
+  - embedding
+  models:
+  - repo_id: BAAI/bge-m3
+  modelscope_ids:
+    BAAI/bge-m3: BAAI/BGE-M3
+  variants:
+  - name: gpustack:vllm:BAAI/bge-m3:810e
+    repo_id: BAAI/bge-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --enforce-eager
+    - --max-model-len=512
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:BAAI/bge-m3:m890
+    repo_id: BAAI/bge-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --enforce-eager
+    - --max-model-len=512
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: BAAI/bge-reranker-v2-m3
+  title: BGE-Reranker-V2-M3
+  categories:
+  - reranker
+  models:
+  - repo_id: BAAI/bge-reranker-v2-m3
+  modelscope_ids:
+    BAAI/bge-reranker-v2-m3: BAAI/bge-reranker-v2-m3
+  variants:
+  - name: gpustack:vllm:BAAI/bge-reranker-v2-m3:810e
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --enforce-eager
+    - --max-model-len=512
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:BAAI/bge-reranker-v2-m3:m890
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --enforce-eager
+    - --max-model-len=512
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:BAAI/bge-reranker-v2-m3:k100_ai
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: fp32
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --dtype=float32
+    hardware:
+      id: k100_ai
+      label: K100 AI
+      vendor: hygon
+      gpu_count: 1
+      gpu_names:
+      - K100
+      - K100_AI
+      - K100 AI
+      - K100-AI
+      - K100AI
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:BAAI/bge-reranker-v2-m3:bw
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: vLLM
+    quantization: fp32
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --dtype=float32
+    hardware:
+      id: bw
+      label: BW
+      vendor: hygon
+      gpu_count: 1
+      gpu_names:
+      - BW
+      - BW[0-9]*
+      - BW_[0-9]*
+      - BW-[0-9]*
+      - BW [0-9]*
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:BAAI/bge-reranker-v2-m3:ascend_910b
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    - --is-embedding
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:BAAI/bge-reranker-v2-m3:ascend_910c
+    repo_id: BAAI/bge-reranker-v2-m3
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    - --is-embedding
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: openai/whisper-large-v3
+  title: Whisper-Large-V3
+  categories:
+  - speech_to_text
+  models:
+  - repo_id: openai/whisper-large-v3
+  modelscope_ids:
+    openai/whisper-large-v3: openai-mirror/whisper-large-v3
+  variants:
+  - name: gpustack:vllm:openai/whisper-large-v3:810e
+    repo_id: openai/whisper-large-v3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=448
+    - --max-num-seqs=1
+    - --max-num-batched-tokens=2048
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:openai/whisper-large-v3:m890
+    repo_id: openai/whisper-large-v3
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=448
+    - --max-num-seqs=1
+    - --max-num-batched-tokens=2048
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: openbmb/MiniCPM5-1B
+  title: MiniCPM5-1B
+  categories:
+  - llm
+  models:
+  - repo_id: openbmb/MiniCPM5-1B
+  modelscope_ids:
+    openbmb/MiniCPM5-1B: OpenBMB/MiniCPM5-1B
+  variants:
+  - name: gpustack:vllm:openbmb/MiniCPM5-1B:810e
+    repo_id: openbmb/MiniCPM5-1B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=131072
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:openbmb/MiniCPM5-1B:m890
+    repo_id: openbmb/MiniCPM5-1B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --max-model-len=131072
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-0.6B
+  title: Qwen3-0.6B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-0.6B
+  modelscope_ids:
+    Qwen/Qwen3-0.6B: Qwen/Qwen3-0.6B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3-0.6B:z100
+    repo_id: Qwen/Qwen3-0.6B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=bfloat16
+    hardware:
+      id: z100
+      label: Z100
+      vendor: hygon
+      gpu_count: 1
+      gpu_names:
+      - Z100
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-0.6B:810e
+    repo_id: Qwen/Qwen3-0.6B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-0.6B:m890
+    repo_id: Qwen/Qwen3-0.6B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-0.6B:ascend_910b
+    repo_id: Qwen/Qwen3-0.6B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-0.6B:ascend_910c
+    repo_id: Qwen/Qwen3-0.6B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-14B-FP8
+  title: Qwen3-14B
+  categories: &id001
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-14B-FP8
+  modelscope_ids:
+    Qwen/Qwen3-14B-FP8: Qwen/Qwen3-14B-FP8
+  variants:
+  - name: gpustack:sglang:Qwen/Qwen3-14B-FP8:810e
+    repo_id: Qwen/Qwen3-14B-FP8
+    quantization_key: null
+    backend: SGLang
+    quantization: fp8
+    backend_parameters:
+    - --tp-size=1
+    - --disable-piecewise-cuda-graph
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-14B-FP8:m890
+    repo_id: Qwen/Qwen3-14B-FP8
+    quantization_key: null
+    backend: SGLang
+    quantization: fp8
+    backend_parameters:
+    - --tp-size=1
+    - --disable-piecewise-cuda-graph
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-14B
+  title: Qwen3-14B
+  categories: *id001
+  models:
+  - repo_id: Qwen/Qwen3-14B
+  modelscope_ids:
+    Qwen/Qwen3-14B: Qwen/Qwen3-14B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3-14B:810e
+    repo_id: Qwen/Qwen3-14B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-14B:m890
+    repo_id: Qwen/Qwen3-14B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-30B-A3B-Instruct-2507
+  title: Qwen3-30B-A3B-Instruct-2507
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-30B-A3B-Instruct-2507
+  modelscope_ids:
+    Qwen/Qwen3-30B-A3B-Instruct-2507: Qwen/Qwen3-30B-A3B-Instruct-2507
+  variants:
+  - name: gpustack:sglang:Qwen/Qwen3-30B-A3B-Instruct-2507:ascend_910b
+    repo_id: Qwen/Qwen3-30B-A3B-Instruct-2507
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=4
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 4
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-30B-A3B-Instruct-2507:ascend_910c
+    repo_id: Qwen/Qwen3-30B-A3B-Instruct-2507
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=4
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 4
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-32B
+  title: Qwen3-32B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-32B
+  modelscope_ids:
+    Qwen/Qwen3-32B: Qwen/Qwen3-32B
+  variants:
+  - name: gpustack:sglang:Qwen/Qwen3-32B:ascend_910b
+    repo_id: Qwen/Qwen3-32B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=2
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-32B:ascend_910c
+    repo_id: Qwen/Qwen3-32B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=2
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 2
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=2
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-8B
+  title: Qwen3-8B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-8B
+  modelscope_ids:
+    Qwen/Qwen3-8B: Qwen/Qwen3-8B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3-8B:810e
+    repo_id: Qwen/Qwen3-8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=hermes
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-8B:m890
+    repo_id: Qwen/Qwen3-8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=hermes
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-8B:ascend_910b
+    repo_id: Qwen/Qwen3-8B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-8B:ascend_910c
+    repo_id: Qwen/Qwen3-8B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-Coder-Next
+  title: Qwen3-Coder-Next
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-Coder-Next
+  modelscope_ids:
+    Qwen/Qwen3-Coder-Next: Qwen/Qwen3-Coder-Next
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3-Coder-Next:810e
+    repo_id: Qwen/Qwen3-Coder-Next
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=4
+    - --enforce-eager
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-Coder-Next:m890
+    repo_id: Qwen/Qwen3-Coder-Next
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=4
+    - --enforce-eager
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 4
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_node_tp
+    strategy_label: Tensor Parallel
+    strategy_short: TP=4
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-Embedding-8B
+  title: Qwen3-Embedding-8B
+  categories:
+  - embedding
+  models:
+  - repo_id: Qwen/Qwen3-Embedding-8B
+  modelscope_ids:
+    Qwen/Qwen3-Embedding-8B: Qwen/Qwen3-Embedding-8B
+  variants:
+  - name: gpustack:sglang:Qwen/Qwen3-Embedding-8B:ascend_910b
+    repo_id: Qwen/Qwen3-Embedding-8B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    - --is-embedding
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-Embedding-8B:ascend_910c
+    repo_id: Qwen/Qwen3-Embedding-8B
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    - --is-embedding
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-Embedding-8B:ascend_910b
+    repo_id: Qwen/Qwen3-Embedding-8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --convert=embed
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-Embedding-8B:ascend_910c
+    repo_id: Qwen/Qwen3-Embedding-8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --runner=pooling
+    - --convert=embed
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3-VL-8B-Instruct
+  title: Qwen3-VL-8B-Instruct
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3-VL-8B-Instruct
+  modelscope_ids:
+    Qwen/Qwen3-VL-8B-Instruct: Qwen/Qwen3-VL-8B-Instruct
+  variants:
+  - name: gpustack:sglang:Qwen/Qwen3-VL-8B-Instruct:ascend_910b
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:sglang:Qwen/Qwen3-VL-8B-Instruct:ascend_910c
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: SGLang
+    quantization: bf16
+    backend_parameters:
+    - --tp-size=1
+    - --device=npu
+    - --dtype=bfloat16
+    - --attention-backend=ascend
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-8B-Instruct:ascend_910b
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=bfloat16
+    - --no-enable-prefix-caching
+    - --max-model-len=65536
+    - --max-num-seqs=128
+    env:
+      HCCL_BUFFSIZE: '1024'
+      HCCL_OP_EXPANSION_MODE: AIV
+      PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+    hardware:
+      id: ascend_910b
+      label: Ascend 910B
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: 910b
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-8B-Instruct:ascend_910c
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --dtype=bfloat16
+    - --no-enable-prefix-caching
+    - --max-model-len=65536
+    - --max-num-seqs=128
+    env:
+      HCCL_BUFFSIZE: '1024'
+      HCCL_OP_EXPANSION_MODE: AIV
+      PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+    hardware:
+      id: ascend_910c
+      label: Ascend 910C
+      vendor: ascend
+      gpu_count: 1
+      vendor_variant: a3
+      memory_gb: 64
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-8B-Instruct:810e
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3-VL-8B-Instruct:m890
+    repo_id: Qwen/Qwen3-VL-8B-Instruct
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --limit-mm-per-prompt={"image":1,"video":0}
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3.5-0.8B
+  title: Qwen3.5-0.8B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3.5-0.8B
+  modelscope_ids:
+    Qwen/Qwen3.5-0.8B: Qwen/Qwen3.5-0.8B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3.5-0.8B:810e
+    repo_id: Qwen/Qwen3.5-0.8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-0.8B:m890
+    repo_id: Qwen/Qwen3.5-0.8B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3.5-2B
+  title: Qwen3.5-2B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3.5-2B
+  modelscope_ids:
+    Qwen/Qwen3.5-2B: Qwen/Qwen3.5-2B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3.5-2B:810e
+    repo_id: Qwen/Qwen3.5-2B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-2B:m890
+    repo_id: Qwen/Qwen3.5-2B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3.5-4B
+  title: Qwen3.5-4B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3.5-4B
+  modelscope_ids:
+    Qwen/Qwen3.5-4B: Qwen/Qwen3.5-4B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3.5-4B:810e
+    repo_id: Qwen/Qwen3.5-4B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-4B:m890
+    repo_id: Qwen/Qwen3.5-4B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+- name: Qwen/Qwen3.5-9B
+  title: Qwen3.5-9B
+  categories:
+  - llm
+  models:
+  - repo_id: Qwen/Qwen3.5-9B
+  modelscope_ids:
+    Qwen/Qwen3.5-9B: Qwen/Qwen3.5-9B
+  variants:
+  - name: gpustack:vllm:Qwen/Qwen3.5-9B:810e
+    repo_id: Qwen/Qwen3.5-9B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: 810e
+      label: PPU 810E
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*810E*'
+      memory_gb: 96
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes
+  - name: gpustack:vllm:Qwen/Qwen3.5-9B:m890
+    repo_id: Qwen/Qwen3.5-9B
+    quantization_key: null
+    backend: vLLM
+    quantization: bf16
+    backend_parameters:
+    - --tensor-parallel-size=1
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+    - --reasoning-parser=qwen3
+    hardware:
+      id: m890
+      label: PPU M890
+      vendor: thead
+      gpu_count: 1
+      gpu_names:
+      - '*M890*'
+      memory_gb: 144
+    strategy: single_gpu
+    strategy_label: Single GPU
+    verification: upstream-provided
+    origin:
+      source: gpustack-recipes

@@ -112,6 +112,8 @@ Bundles the pre-release schema changes for v2.4.0:
     not reversed by the downgrade: the previous release serves a LoRA route
     in either Org, and moving one back would put it outside the Org of the
     deployment it targets again.
+12. Nullable scheduler validation preference on models and the placement
+    decision on instances. Role preferences live in the roles JSON.
 
 Revision ID: b6e37a509d24
 Revises: f8c4a291bd65
@@ -128,7 +130,13 @@ from sqlalchemy.dialects import mysql, postgresql
 import sqlmodel
 
 import gpustack
-from gpustack.migrations.utils import column_exists, index_exists, table_exists
+from gpustack.migrations.utils import (
+    column_exists,
+    index_exists,
+    is_opengauss,
+    table_exists,
+)
+from gpustack.schemas.stmt import worker_after_drop_view_stmt_postgres
 
 revision: str = 'b6e37a509d24'
 down_revision: Union[str, None] = 'f8c4a291bd65'
@@ -186,6 +194,9 @@ _JSON = sa.JSON(none_as_null=True)
 _VERSIONED_DEPLOYMENT_COLUMNS = (
     ('model_revisions', 'plan', _JSON),
     ('models', 'pd_revision_state', _JSON),
+    ('models', 'scheduler_validation', sa.String(6)),
+    ('models', 'volume_mounts', _JSON),
+    ('model_instances', 'scheduler_validation_result', _JSON),
     ('model_instances', 'pd_revision_id', sa.Integer()),
     ('model_instances', 'adapter_state', _JSON),
     ('runner_override_entries', 'artifact', _JSON),
@@ -369,6 +380,8 @@ def upgrade() -> None:
     if table_exists('benchmarks') and not column_exists('benchmarks', 'env'):
         op.add_column('benchmarks', sa.Column('env', sa.JSON(), nullable=True))
     if table_exists('workers') and not column_exists('workers', 'gpu_device_configs'):
+        if is_opengauss(op.get_bind()):
+            op.execute(sa.text(worker_after_drop_view_stmt_postgres))
         op.add_column(
             'workers', sa.Column('gpu_device_configs', sa.JSON(), nullable=True)
         )
@@ -704,6 +717,8 @@ def downgrade() -> None:
     _downgrade_image_usage_columns()
 
     if table_exists('workers') and column_exists('workers', 'gpu_device_configs'):
+        if is_opengauss(op.get_bind()):
+            op.execute(sa.text(worker_after_drop_view_stmt_postgres))
         op.drop_column('workers', 'gpu_device_configs')
     # The plain number columns stay, where they are: they are what a build
     # of this release reads, and the grants were just written back as one.

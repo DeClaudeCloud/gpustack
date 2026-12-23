@@ -1171,6 +1171,42 @@ def test_vllm_workload_creation_uses_the_selected_lifecycle(
     ]
 
 
+def test_managed_vllm_records_the_environment_its_workload_runs_with():
+    """The record is taken from the finished plan, after the managed layout
+    has rewritten the DP coordinator variables."""
+    from unittest.mock import MagicMock
+
+    backend, _ = _external_backend()
+    backend._model.env = {}
+    backend._get_configured_mounts = lambda: []
+    backend._get_configured_ports = lambda: []
+    backend._get_configured_files = lambda: []
+    backend._get_container_env_config = lambda env: types.SimpleNamespace(
+        user=0, group=0, shm_size_gib=1
+    )
+    backend._host_ipc_enabled = lambda: False
+    backend._transform_workload_plan = lambda plan: plan
+    backend._workload_plan_callback = MagicMock()
+    backend._record_injected_env = MagicMock()
+
+    backend._create_workload(
+        backend._model_instance.get_deployment_metadata(7),
+        ["vllm", "serve"],
+        '#!/bin/sh\nexec "$@"',
+        ["/models/moe"],
+        {"VLLM_PORT": "41000", "VLLM_DP_MASTER_PORT": "41001"},
+        "image",
+    )
+
+    (recorded,) = backend._record_injected_env.call_args.args
+    _, plans = backend._workload_plan_callback.call_args.args
+    final = {item.name: item.value for item in plans[0].containers[0].envs}
+    assert recorded == final
+    assert "VLLM_PORT" not in recorded
+    assert recorded["VLLM_DP_MASTER_IP"] == "10.0.0.7"
+    assert recorded["VLLM_DP_MASTER_PORT"] != "41001"
+
+
 @pytest.mark.parametrize("grace", [1, 10, 30, 120])
 def test_external_supervisor_shutdown_finishes_before_container_deadline(grace):
     backend, plan = _external_backend()
@@ -6377,9 +6413,15 @@ def test_accelerator_free_plan_conversion_skips_model_instance_type(monkeypatch)
 
 
 @pytest.mark.parametrize(
-    'repository', ['vllm/vllm-router', 'docker.io/vllm/vllm-router']
+    'repository,expected_repository',
+    [
+        ('vllm/vllm-router', 'mirror.example.org/vllm/vllm-router'),
+        ('docker.io/vllm/vllm-router', 'docker.io/vllm/vllm-router'),
+    ],
 )
-def test_bound_image_uses_registry_override_without_replacing_its_digest(repository):
+def test_bound_image_uses_registry_override_without_replacing_its_digest(
+    repository, expected_repository
+):
     server = _StubServer.__new__(_StubServer)
     server._model_instance = types.SimpleNamespace(pd_revision_id=1)
     server._config = types.SimpleNamespace(
@@ -6389,12 +6431,7 @@ def test_bound_image_uses_registry_override_without_replacing_its_digest(reposit
     digest = 'sha256:' + 'a' * 64
     server._resolve_image = lambda _backend: (f'{repository}@{digest}', None)
 
-    resolved_repository = (
-        repository
-        if repository.startswith('docker.io/')
-        else f'mirror.example.org/{repository}'
-    )
-    assert server._get_configured_image() == f'{resolved_repository}@{digest}'
+    assert server._get_configured_image() == f'{expected_repository}@{digest}'
 
 
 def test_smg_recovery_plan_is_pure_cpu_and_preserves_resolved_image():
@@ -6589,6 +6626,62 @@ def test_managed_distributed_sglang_dpa_keeps_primary_address_and_node_rank(lead
     assert find_parameter(args, ['nccl-port']) == '40008'
     assert find_parameter(args, ['nnodes']) == '2'
     assert find_parameter(args, ['node-rank']) == ('0' if leader else '1')
+
+
+@pytest.mark.parametrize("leader", [True, False])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_sglang_candidate_topology_reaches_worker_argv(config, leader, explicit):
+    from gpustack.policies.base import ModelInstanceScheduleCandidate
+    from gpustack.policies.candidate_selectors import SGLangResourceFitSelector
+    from gpustack.policies.resource_view import ResourceView
+    from gpustack.schemas.models import ComputedResourceClaim
+    from gpustack.utils.command import find_last_int_parameter
+
+    backend = _managed_sglang_backend(worker_id=1 if leader else 2)
+    backend._model.backend_parameters = ["--tp=4", "--nnodes=2"] if explicit else []
+    backend._model.scheduler_validation = "warn"
+    instance = backend._model_instance
+    instance.gpu_indexes = [0, 1]
+    subordinate = ModelInstanceSubordinateWorker(
+        worker_id=2, worker_ip="10.0.0.2", gpu_indexes=[0, 1]
+    )
+    instance.distributed_servers.subordinate_workers = [subordinate]
+    selector = SGLangResourceFitSelector(
+        config, backend._model, [], resource_view=ResourceView([])
+    )
+    selector._validate_and_set_arguments()
+    candidate = ModelInstanceScheduleCandidate(
+        None,
+        instance.gpu_indexes,
+        ComputedResourceClaim(),
+        subordinate_workers=[subordinate],
+    )
+    assert selector._fits_parallelism(candidate)
+    assert candidate.parallelism == {
+        "tp": 4 if explicit else 2,
+        "pp": 1 if explicit else 2,
+        "dp": 1,
+    }
+    assert not candidate.validation_warnings
+
+    backend._model_path = "/model"
+    backend.build_versioned_command_args = lambda args: (args, True)
+    backend._get_model_architecture = lambda: []
+    backend._get_selected_gpu_devices = lambda: []
+    backend._flatten_backend_param = lambda: backend._model.backend_parameters
+    backend._get_injected_backend_parameters = lambda *args: []
+    argv, _ = backend._build_command_args(instance.port, True, leader)
+    assert (
+        find_last_int_parameter(argv, ["tp", "tp-size"], tokenized=True)
+        == candidate.parallelism["tp"]
+    )
+    assert (
+        find_last_int_parameter(argv, ["pp-size"], tokenized=True) or 1
+    ) == candidate.parallelism["pp"]
+    assert find_last_int_parameter(argv, ["nnodes"], tokenized=True) == 2
+    assert find_last_int_parameter(argv, ["node-rank"], tokenized=True) == (
+        0 if leader else 1
+    )
 
 
 @pytest.mark.parametrize('worker_index', [0, 1])
@@ -7675,3 +7768,65 @@ def test_external_engine_trace_settings_keep_tls_choice(tmp_path, engine, local_
     )
     assert all(launch["env"][key] == value for key, value in env.items())
     assert "OTEL_EXPORTER_OTLP_TRACES_HEADERS" not in launch["env"]
+
+
+def test_cache_waiver_respects_automatic_offload_guards():
+    from gpustack.validation.scheduler import EngineValidation
+
+    backend = _vllm_backend_with_kv_cache(
+        ExtendedKVCacheConfig(enabled=True, ram_size=20),
+        backend_version="0.20.0",
+    )
+    backend._model_instance.scheduler_validation_result = EngineValidation(mode="warn")
+    args = backend._build_local_kv_cache_arguments("ascend", "Ascend910B3")
+    assert "SimpleCPUOffloadConnector" in args[1]
+    assert not backend._build_local_kv_cache_arguments("ascend", "Ascend310P3")
+    for version in ("0.20.0", "0.34.0"):
+        backend._model.backend_version = version
+        for flag in ("--no-enable-prefix-caching", "--pp=2"):
+            backend._model.backend_parameters = [flag]
+            assert not backend._build_local_kv_cache_arguments("ascend", "Ascend910B3")
+
+
+def test_sglang_worker_rechecks_resolved_version_with_server_mode(config, caplog):
+    from gpustack.validation.scheduler import EngineValidation
+    from gpustack.routes.models import _validate_sglang_smg_policy
+
+    backend = _managed_sglang_backend()
+    backend._model.backend_version = "0.5.21"
+    backend._model.backend_parameters = ["--tp=8", "--attn-dp-size=8"]
+    backend._model.scheduler_validation = "warn"
+    warnings = []
+    _validate_sglang_smg_policy(backend._model, validation_warnings=warnings)
+    assert len(warnings) == 1 and "0.5.22" in warnings[0]
+    backend._model_instance.scheduler_validation_result = EngineValidation(mode="warn")
+    backend._model.scheduler_validation = "strict"
+    backend._get_deployment_metadata = lambda: types.SimpleNamespace(
+        distributed=False, distributed_leader=True
+    )
+    backend._get_configured_env = lambda **kwargs: {}
+    backend._get_configured_image = lambda: "runner:auto"
+    backend._resolved_image_dependencies = {"sglang-router": "0.3.2"}
+    backend._get_configured_entrypoint = lambda _: ["sglang", "serve"]
+    backend._get_serving_command_script = lambda env: None
+    backend._get_serving_port = lambda: 40000
+    backend._model_path = "/models/sg"
+    backend._config = config
+    backend._model_spec = backend._model
+    backend.inference_backend = None
+    backend._get_model_architecture = lambda: []
+    backend._get_selected_gpu_devices = lambda: []
+    backend._model_instance.named_ports["_sglang_connecting"] = PortBand(
+        base=40001, count=14
+    )
+    backend._update_model_instance = lambda *args, **kwargs: None
+    commands = []
+    backend._create_workload = lambda **kwargs: commands.append(kwargs["command_args"])
+    backend._start()
+    assert "--attn-dp-size=8" in commands[0]
+    assert "0.5.22" in caplog.text
+    backend._model.scheduler_validation = "warn"
+    for decision in (EngineValidation(mode="strict"), None):
+        backend._model_instance.scheduler_validation_result = decision
+        with pytest.raises(ValueError, match="0.5.22"):
+            backend._start()
