@@ -48,8 +48,9 @@ schema. Keep the fork's version of that file when merging.
 
 The v2.4.0 bundle `b6e37a509d24` keeps growing upstream after the fork applied
 it. Its repair `8d1e4a6b2c73` runs the bundle's guarded `upgrade()` again from
-the bundle file. When upstream changes the bundle again, add another repair the
-same way and record its fingerprint.
+the bundle file. The next repair, `5c7a0e9d3b16`, only adds the columns upstream
+folded in since. When upstream changes the bundle again, add another repair with
+just the new steps and record the bundle's new fingerprint.
 
 Upstream's bundle gave `model_usage_details.status_code` a two-valued meaning
 (200 success, 500 otherwise). The fork's request log keeps the full HTTP status

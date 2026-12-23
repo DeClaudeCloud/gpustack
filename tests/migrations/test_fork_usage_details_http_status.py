@@ -82,6 +82,23 @@ def test_split_keeps_reported_statuses_and_repair_backfills_outcomes(
     }
 
 
+def test_repaired_databases_receive_columns_folded_in_later(early_bundle_database):
+    cfg, connection = early_bundle_database
+    for table in ("models", "model_instances"):
+        connection.execute(sa.text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)"))
+        connection.execute(sa.text(f"INSERT INTO {table} VALUES (1)"))
+    # The first repair ran before upstream added these columns to the bundle.
+    command.stamp(cfg, "8d1e4a6b2c73")
+    command.upgrade(cfg, "5c7a0e9d3b16")
+
+    assert connection.execute(
+        sa.text("SELECT id, scheduler_validation, volume_mounts FROM models")
+    ).all() == [(1, None, None)]
+    assert connection.execute(
+        sa.text("SELECT id, scheduler_validation_result FROM model_instances")
+    ).all() == [(1, None)]
+
+
 def test_downgrade_restores_the_full_status(early_bundle_database):
     cfg, connection = early_bundle_database
     command.upgrade(cfg, "8d1e4a6b2c73")
