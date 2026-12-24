@@ -18,6 +18,16 @@ from gpustack.utils.version import version_in_range
 _TRUTHY_VALUES = frozenset({"1", "true", "yes", "on", "t", "y"})
 _FALSY_VALUES = frozenset({"0", "false", "no", "off", "f", "n"})
 
+GGUF_GPU_LAYER_ALIASES = (
+    "ngl",
+    "gpu-layers",
+    "gpu_layers",
+    "n-gpu-layers",
+    "n_gpu_layers",
+    "n-gpu_layers",
+    "n_gpu-layers",
+)
+
 REDACTED = "***"
 
 # Flags whose value is a credential GPUStack injects itself, rather than
@@ -110,7 +120,7 @@ def _iter_param_pairs(parameters, *, tokenized=False):
 
 
 def find_parameter(
-    parameters: List[str], param_names: List[str], *, tokenized: bool = False
+    parameters: List[str], param_names: Sequence[str], *, tokenized: bool = False
 ) -> Optional[str]:
     """
     Return the value of the first parameter whose key (without leading dashes)
@@ -127,7 +137,7 @@ def find_parameter(
 
 
 def find_last_parameter(
-    parameters: List[str], param_names: List[str], *, tokenized: bool = False
+    parameters: List[str], param_names: Sequence[str], *, tokenized: bool = False
 ) -> Optional[str]:
     """
     Return the value of the *last* parameter whose key is in ``param_names`` --
@@ -154,7 +164,7 @@ def find_last_parameter(
 
 
 def find_int_parameter(
-    parameters: List[str], param_names: List[str], *, tokenized: bool = False
+    parameters: List[str], param_names: Sequence[str], *, tokenized: bool = False
 ) -> Optional[int]:
     """
     Find specified integer parameter by name from the parameters.
@@ -170,7 +180,7 @@ def find_int_parameter(
 
 
 def find_last_int_parameter(
-    parameters: List[str], param_names: List[str], *, tokenized: bool = False
+    parameters: List[str], param_names: Sequence[str], *, tokenized: bool = False
 ) -> Optional[int]:
     """
     :func:`find_last_parameter` for an integer-valued key. ``None`` when the
@@ -189,11 +199,11 @@ def find_last_int_parameter(
 
 def find_bool_parameter(
     parameters: List[str],
-    param_names: List[str],
+    param_names: Sequence[str],
     *,
     last_wins: bool = False,
     tokenized: bool = False,
-    negative_param_names: Optional[List[str]] = None,
+    negative_param_names: Optional[Sequence[str]] = None,
 ) -> bool:
     """
     Return whether any parameter whose key is in ``param_names`` is "enabled".
