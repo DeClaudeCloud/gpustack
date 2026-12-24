@@ -14,7 +14,8 @@ from gpustack.migrations.utils import foreign_key_names
 
 REVISION = 'd2f7b81c4e60'
 PARENT_REVISION = '4c8a91e2f30b'
-CHILD_REVISION = 'f8c4a291bd65'
+# Fork: f8c4a291bd65 keeps its published parent, so the fork merge is the child.
+CHILD_REVISION = '2f5782742ffd'
 CATALOG = 'information_schema.KEY_COLUMN_USAGE'
 
 
@@ -93,7 +94,7 @@ def _upgrade(connection, dialect_name):
 def test_revision_sits_between_v23_and_v24_revisions():
     scripts = _scripts()
     assert scripts.get_revision(REVISION).down_revision == PARENT_REVISION
-    assert scripts.get_revision(CHILD_REVISION).down_revision == REVISION
+    assert REVISION in scripts.get_revision(CHILD_REVISION).down_revision
 
 
 def test_upgrade_drops_every_foreign_key_the_catalog_lists_once(connection):

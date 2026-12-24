@@ -40,11 +40,12 @@ composite foreign-key indexes on MySQL/OceanBase. Downgrading the repair keeps
 these bundle-owned indexes; the v2.3.1 bundle handles their removal.
 
 Upstream re-parented the benchmark monitoring revision `f8c4a291bd65` after the
-fork had published it, first onto the KV transfer revision `921586f4a09b` and
-then onto `4c8a91e2f30b`. The fork keeps its published parent `c8d3e6f1a902`;
-the upstream chain is a sibling branch joined by the fork merges `81c822c64a32`
-and `df313c7457ea`. The revisions are guarded, so either order yields the same
-schema. Keep the fork's version of that file when merging.
+fork had published it, first onto the KV transfer revision `921586f4a09b`, then
+onto `4c8a91e2f30b` and `d2f7b81c4e60`. The fork keeps its published parent
+`c8d3e6f1a902`; the upstream chain is a sibling branch joined by the fork merges
+`81c822c64a32`, `df313c7457ea` and `2f5782742ffd`. The revisions are guarded, so
+either order yields the same schema. Keep the fork's version of that file when
+merging.
 
 The v2.4.0 bundle `b6e37a509d24` keeps growing upstream after the fork applied
 it. Its repair `8d1e4a6b2c73` runs the bundle's guarded `upgrade()` again from
