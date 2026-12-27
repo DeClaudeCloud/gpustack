@@ -742,16 +742,23 @@ def _run_device_task_environment(task, env):
 
 
 @pytest.mark.parametrize('mode', ['external', 'hybrid', 'multi_port_external'])
-def test_managed_launch_removes_overridden_negative_lb_flags(mode):
+@pytest.mark.parametrize(
+    'hybrid,dp,tp',
+    [
+        ('--data-parallel-hybrid-lb', '-dp=2', '-tp=2'),
+        ('--dph', '--dp=2', '--tp=2'),
+    ],
+)
+def test_managed_launch_removes_overridden_negative_lb_flags(mode, hybrid, dp, tp):
     backend, plan = _external_backend()
     parameters = [
         '--data-parallel-external-lb',
-        '--data-parallel-hybrid-lb',
+        hybrid,
         '--no-data-parallel-external-lb',
         '--no-data-parallel-hybrid-lb',
         f'--data-parallel-{mode.replace("_", "-")}-lb',
-        '-dp=2',
-        '-tp=2',
+        dp,
+        tp,
     ]
     backend._model.backend_parameters = parameters
     backend._model_instance.gpu_indexes = [1, 3, 5, 7]
@@ -767,7 +774,12 @@ def test_managed_launch_removes_overridden_negative_lb_flags(mode):
         'hybrid': backend._configure_hybrid_workload,
         'multi_port_external': backend._configure_multi_port_external_workload,
     }[mode]
-    configure(plan, ['vllm', 'serve'], ['/models/moe', *parameters])
+    template = 'User says "--dph --tp=8"'
+    configure(
+        plan,
+        ['vllm', 'serve'],
+        ['/models/moe', *parameters, '--chat-template', template],
+    )
     if mode == 'external':
         tasks = json.loads(
             next(
@@ -780,10 +792,68 @@ def test_managed_launch_removes_overridden_negative_lb_flags(mode):
     else:
         execution = plan.containers[0].execution
         commands = [(execution.command or []) + (execution.args or [])]
+    ranks = []
     for argv in commands:
+        assert dp not in argv
+        assert tp not in argv
+        assert '--dph' not in argv
         assert '--no-data-parallel-external-lb' not in argv
         assert '--no-data-parallel-hybrid-lb' not in argv
         assert vllm_lb_mode(argv, tokenized=True) == mode
+        ranks.append(_assert_managed_serve_args(argv, mode, template))
+    assert ranks == ([0, 1] if mode == 'external' else [0])
+
+
+def _assert_managed_serve_args(argv, mode, template):
+    # Parse just this fixture's CLI independently of GPUStack's permissive aliases.
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument('model')
+    parser.add_argument('--chat-template', action='append')
+    parser.add_argument(
+        f'--data-parallel-{mode.replace("_", "-")}-lb', dest='lb', action='count'
+    )
+    rank_option = (
+        '--data-parallel-rank' if mode == 'external' else '--data-parallel-start-rank'
+    )
+    parser.add_argument(rank_option, dest='rank', type=int, action='append')
+    for option in (
+        '--data-parallel-size',
+        '--data-parallel-size-local',
+        '--tensor-parallel-size',
+        '--pipeline-parallel-size',
+    ):
+        parser.add_argument(option, type=int, action='append')
+    required_options = [
+        '--data-parallel-address',
+        '--data-parallel-rpc-port',
+        '--host',
+        '--port',
+    ]
+    if mode != 'hybrid':
+        required_options.append('--api-server-count')
+    if mode == 'multi_port_external':
+        required_options.append('--data-parallel-supervisor-port')
+    for option in required_options:
+        parser.add_argument(option, action='append', required=True)
+
+    args = parser.parse_args(argv[argv.index('serve') + 1 :])
+    assert args.model == '/models/moe'
+    assert args.chat_template == [template]
+    assert args.lb == 1
+    assert args.rank is not None and len(args.rank) == 1
+    assert args.data_parallel_size == [2]
+    assert args.data_parallel_size_local == ([1] if mode == 'external' else [2])
+    assert args.tensor_parallel_size == [2]
+    assert args.pipeline_parallel_size == [1]
+    assert args.data_parallel_address == ['10.0.0.7']
+    assert args.data_parallel_rpc_port == ['40010']
+    assert args.host == ['10.0.0.7']
+    assert args.port == [str(40000 + args.rank[0])]
+    if mode != 'hybrid':
+        assert args.api_server_count == ['1']
+    if mode == 'multi_port_external':
+        assert args.data_parallel_supervisor_port == ['40030']
+    return args.rank[0]
 
 
 @pytest.mark.parametrize("dp", [1, 2, 4])
@@ -990,15 +1060,43 @@ def test_external_ambiguous_command_is_rejected(argv):
 
 
 @pytest.mark.parametrize(
+    'option,expected',
+    [
+        (['--pcp=2'], ['--prefill-context-parallel-size=2']),
+        (['--pcp', '2'], ['--prefill-context-parallel-size', '2']),
+        (['-pcp=2'], ['-pcp=2']),
+    ],
+)
+def test_managed_command_preserves_prefill_context_parallelism(option, expected):
+    template = '--chat-template=text --pcp=4'
+    argv = VLLMServer._external_command(
+        ['vllm', 'serve'],
+        ['/models/moe', '-dp=2', '-pcp=1', *option, template, '--pcp-extra=3'],
+    )
+    assert argv == [
+        'vllm',
+        'serve',
+        '/models/moe',
+        '-pcp=1',
+        *expected,
+        template,
+        '--pcp-extra=3',
+    ]
+
+
+@pytest.mark.parametrize(
     'flag',
     [
         '--headless',
         '--data-parallel-external-lb',
         '-dpe',
+        '--dpe',
         '--data-parallel-multi-port-external-lb',
         '-dpm',
+        '--dpm',
         '--data-parallel-hybrid-lb',
         '-dph',
+        '--dph',
     ],
 )
 @pytest.mark.parametrize('value', ['false', 'true', '0', 'YES'])
@@ -1008,7 +1106,44 @@ def test_managed_command_consumes_explicit_boolean_values(flag, value):
     ) == ['vllm', 'serve', '/models/moe', '--dtype', 'float16']
 
 
-@pytest.mark.parametrize('flag', ['--headless', '--data-parallel-external-lb', '-dph'])
+@pytest.mark.parametrize(
+    'alias', ['dpn', 'dpr', 'dps', 'dp', 'dpl', 'tp', 'pp', 'dprl']
+)
+@pytest.mark.parametrize('prefix', ['-', '--'])
+@pytest.mark.parametrize('equal', [False, True])
+def test_managed_command_consumes_short_parallel_options(alias, prefix, equal):
+    flag = prefix + alias
+    option = [f'{flag}=2'] if equal else [flag, '2']
+    template = f'--chat-template=text {flag}=2'
+    assert VLLMServer._external_command(
+        ['vllm', 'serve'], ['/models/moe', *option, template, '--dp-sync-interval=8']
+    ) == ['vllm', 'serve', '/models/moe', template, '--dp-sync-interval=8']
+
+
+@pytest.mark.parametrize(
+    'flag',
+    ['-tp', '--tp', '--tensor-parallel-size', '--port', '--data-parallel-address'],
+)
+@pytest.mark.parametrize(
+    'suffix,following',
+    [
+        ('', []),
+        ('=', []),
+        ('', ['--max-model-len=4096']),
+        ('', ['--dtype', 'float16']),
+    ],
+)
+def test_managed_command_rejects_missing_option_value(flag, suffix, following):
+    with pytest.raises(ValueError, match=f'{flag} requires a value'):
+        VLLMServer._external_command(
+            ['vllm', 'serve'], ['/models/moe', flag + suffix, *following]
+        )
+
+
+@pytest.mark.parametrize(
+    'flag',
+    ['--headless', '--data-parallel-external-lb', '-dph', '--dph', '--dpe', '--dpm'],
+)
 def test_managed_command_bare_boolean_preserves_following_model_path(flag):
     assert VLLMServer._external_command(
         ['vllm', 'serve'], [flag, '/models/moe', '--dtype', 'float16']
@@ -2410,7 +2545,10 @@ def test_ascend_cache_uses_rendered_command_arguments(
     ]
 
     args, _ = backend._build_command_args(port=4000, is_distributed=False)
-    assert parameters[0].replace("{{gpu_count}}", "3") in " ".join(args)
+    if parameters[0] == "--pp={{gpu_count}}":
+        assert "--pipeline-parallel-size=3" in args
+    else:
+        assert parameters[0].replace("{{gpu_count}}", "3") in " ".join(args)
     if expected_connector is None:
         assert "--kv-transfer-config" not in args
         return
@@ -4214,6 +4352,26 @@ def _make_versioned_args_server(run_command=None, backend_version=None):
     return server
 
 
+def test_family_command_uses_defaults_for_legacy_version_map(
+    read_backend_version_configs,
+):
+    server = _make_versioned_args_server(backend_version="nightly")
+    server._model.backend = "vendor-vllm"
+    server.inference_backend = InferenceBackend(
+        backend_name="vendor-vllm",
+        backend_family=BackendEnum.VLLM,
+        default_run_command="serve {{model_path}} --tp={{TP}}",
+        default_env={"TP": "2"},
+    )
+    server.inference_backend.version_configs = read_backend_version_configs("null")
+
+    args, uses_default = server.build_versioned_command_args(
+        ["--model", "/models/qwen"]
+    )
+    assert not uses_default
+    assert args == ["serve", "/models/qwen", "--tp=2"]
+
+
 def test_a_run_command_on_the_model_replaces_the_initial_arguments():
     """The model's own run_command wins over both the backend's default
     arguments and a version config's command, and its placeholders resolve.
@@ -4890,6 +5048,7 @@ def test_external_cross_worker_rank_commands_and_device_slices(worker_index, ven
         assert value('--node-rank') == str(rank * 2 + worker_index)
         assert value('--master-port') == '40100'
         assert value('--master-addr') == '10.0.0.7'
+        assert value('--data-parallel-address') == '10.0.0.7'
         assert value('--data-parallel-rpc-port') == '40010'
         assert value('--data-parallel-size-local') == '1'
         assert ('--headless' in argv) == bool(worker_index)
@@ -5057,6 +5216,7 @@ def test_multi_port_external_cross_worker_apis_have_real_global_ranks(worker_ind
     )
     argv = plan.containers[0].execution.command
     assert argv[argv.index('--port') + 1] == str(40000 + 2 * worker_index)
+    assert argv[argv.index('--data-parallel-address') + 1] == '10.0.0.7'
     assert argv[argv.index('--data-parallel-start-rank') + 1] == str(2 * worker_index)
     assert '--headless' not in argv
     assert [p.dp_rank for p in manifest.dp_rank_placements] == [
@@ -5142,10 +5302,13 @@ def test_managed_launch_preserves_template_argv(mode, form, value):
         commands = [task['argv'] for task in tasks]
     else:
         commands = [container.execution.command + (container.execution.args or [])]
+    ranks = []
     for argv in commands:
         assert template[0] in argv
         if form == 'space':
             assert argv[argv.index('--chat-template') + 1] == value
+        ranks.append(_assert_managed_serve_args(argv, mode, value))
+    assert ranks == ([0, 1] if mode == 'external' else [0])
 
 
 @pytest.mark.parametrize('parameter', ['-dpm', '--data-parallel-start-rank=0'])
@@ -7003,6 +7166,7 @@ def test_hybrid_cross_worker_single_fragment_has_true_api_owner(worker_index, ve
     assert argv[argv.index('--nnodes') + 1] == '4'
     assert argv[argv.index('--node-rank') + 1] == str(worker_index)
     assert argv[argv.index('--master-addr') + 1] == '10.0.0.7'
+    assert argv[argv.index('--data-parallel-address') + 1] == '10.0.0.7'
     assert argv[argv.index('--master-port') + 1] == '40100'
     assert argv[argv.index('--data-parallel-start-rank') + 1] == str(worker_index // 2)
 
@@ -7493,19 +7657,24 @@ async def test_new_pd_multi_port_members_start_with_managed_workloads(
 def test_legacy_vllm_arguments_preserve_user_dp_group(manual_dp, parameters):
     backend = _vllm_backend_for_composition(None, [], [])
     backend._model.env = {'GPUSTACK_MANUAL_DP': manual_dp}
-    backend._model.backend_parameters = [
-        *parameters,
-        '--tp=8',
-        '--dp=2',
-        '--dpl=1',
+    endpoints = [
         '--data-parallel-address=10.0.0.9',
         '--data-parallel-rpc-port=13345',
         '--master-addr=10.0.0.9',
         '--master-port=29500',
     ]
+    aliases = ['--tp=8', '--dp=2', '--dpl=1']
+    backend._model.backend_parameters = [*parameters, *aliases, *endpoints]
     backend._flatten_backend_param = lambda: list(backend._model.backend_parameters)
     arguments, injected = backend._build_command_args(port=4000, is_distributed=False)
-    for parameter in backend._model.backend_parameters:
+    assert not set(aliases).intersection(arguments)
+    for parameter in [
+        *parameters,
+        '--tensor-parallel-size=8',
+        '--data-parallel-size=2',
+        '--data-parallel-size-local=1',
+        *endpoints,
+    ]:
         assert arguments.count(parameter) == 1
         assert parameter not in injected
     assert '--data-parallel-rank' not in injected
