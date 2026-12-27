@@ -179,11 +179,9 @@ class ModelUsageMetrics(BaseModel):
     # The model's own id for the response (``chatcmpl-…`` / ``resp_…`` /
     # ``msg_…``), taken verbatim from the upstream body.
     upstream_response_id: Optional[str] = None
-    # Fork: whether the caller asked for a stream. ``status_code`` above is
-    # also stored verbatim as ``http_status`` for the request log, besides
-    # the two-valued outcome. Optional so a reporter that doesn't know them
-    # keeps working; NULL when absent. Out-of-range status values are
-    # dropped rather than stored.
+    # Fork: the request log keeps the reported stream flag and the original
+    # HTTP status (in ``http_status``), before audit normalization. Missing
+    # fields and out-of-range status codes stay NULL.
     stream: Optional[bool] = None
     # The caller's User-Agent. The direct path reports it; for gateway
     # reports without one, the embedded gateway's access log supplies it.

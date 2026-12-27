@@ -99,6 +99,28 @@ def test_repaired_databases_receive_columns_folded_in_later(early_bundle_databas
     ).all() == [(1, None)]
 
 
+def test_session_repair_creates_table_and_preserves_revocations(early_bundle_database):
+    cfg, connection = early_bundle_database
+    command.stamp(cfg, "2f5782742ffd")
+    command.upgrade(cfg, "76af3bc8e2d1")
+    connection.execute(
+        sa.text(
+            "INSERT INTO revoked_sessions (sid, expires_at) "
+            "VALUES ('logged-out', '2030-01-01 00:00:00')"
+        )
+    )
+
+    # The bundle owns the table. Rolling back only the repair must not
+    # make a logged-out session valid again.
+    command.downgrade(cfg, "2f5782742ffd")
+    command.upgrade(cfg, "76af3bc8e2d1")
+    assert connection.execute(sa.text("SELECT sid FROM revoked_sessions")).all() == [
+        ("logged-out",)
+    ]
+    indexes = sa.inspect(connection).get_indexes("revoked_sessions")
+    assert any(index["column_names"] == ["expires_at"] for index in indexes)
+
+
 def test_downgrade_restores_the_full_status(early_bundle_database):
     cfg, connection = early_bundle_database
     command.upgrade(cfg, "8d1e4a6b2c73")

@@ -10,9 +10,9 @@
     "reason": "Only drops the openGauss GPU view before altering workers; databases that applied it already have the column, so the repair has nothing to add for it."
   },
   "b6e37a509d24": {
-    "fingerprint": "8fe1ec84828ee03b81f94bedb36ae9566c924f1befa81c83f19191728fd9c29a",
-    "repair_revision": "5c7a0e9d3b16",
-    "reason": "Add the scheduler validation and volume mount columns for databases that applied the bundle or its repair 8d1e4a6b2c73 before upstream folded them in."
+    "fingerprint": "34e29490cbed555cb1671550ccabd2b8efc431a0dd504a15d5d63a06ba8d3a50",
+    "repair_revision": "76af3bc8e2d1",
+    "reason": "Create revoked_sessions and its expiry index for databases that applied the v2.4.0 bundle before upstream added session revocation."
   },
   "c8d3e6f1a902": {
     "fingerprint": "75f30ace486efa022b7d4fb06bf0e50bb923f0867bd740fe27bfc0dab372c2d0",

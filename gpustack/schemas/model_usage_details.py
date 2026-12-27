@@ -181,8 +181,8 @@ class ModelUsageDetails(SQLModel, BaseModelMixin, table=True):
     # when no response arrived.
     upstream_response_id: Optional[str] = Field(default=None)
     # Fork: the HTTP status the caller received, and whether it asked for a
-    # stream. ``status_code`` above is upstream's two-valued outcome; this is
-    # the full status (429, 499, 503, ...) the request log shows. Both are NULL
+    # stream. Unlike the audit outcome in ``status_code``, the request log
+    # keeps the exact code (e.g. 204 rather than 200). Both are NULL
     # when the reporter did not carry them, and NULL means "not reported", not
     # "succeeded" / "not streamed". The request-log read side derives an
     # outcome and a stream flag from the other columns in that case (see

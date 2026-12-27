@@ -14,11 +14,8 @@ Time: rows are filtered, bucketed and tailed on ``created_at``, which the
 ingest path pins to the request's completion wall-clock. Completion order is
 the order rows become visible, so a live tail only ever grows at the top.
 
-Outcome: the ``http_status`` column (the full HTTP status; ``status_code`` is
-upstream's two-valued outcome) is authoritative when the reporter carried it (the
-direct inference path does; the gateway token-usage plugin does not yet).
-Otherwise it is derived from what every report has — see
-``outcome_expression``.
+Outcome: use the reported ``http_status``, not the normalized audit
+``status_code``. For reports without a status, see ``outcome_expression``.
 """
 
 from dataclasses import dataclass, field, replace

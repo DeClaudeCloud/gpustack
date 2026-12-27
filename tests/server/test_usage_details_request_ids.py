@@ -257,13 +257,15 @@ async def test_reported_status_and_stream_land_on_the_audit_row(session):
         [
             _metric(status_code=429, stream=True, request_id="a"),
             _metric(request_id="b"),
+            _metric(status_code=204, stream=False, request_id="c"),
         ],
     )
 
     rows = {row.request_id: row for row in await _details(session)}
     assert (rows["a"].http_status, rows["a"].stream) == (429, True)
-    # Upstream's two-valued outcome sits beside the real status.
-    assert rows["a"].status_code == 500
+    # Audit keeps reported failures but normalizes successful responses.
+    assert rows["a"].status_code == 429
+    assert (rows["c"].http_status, rows["c"].status_code) == (204, 200)
     # Absent means "not reported", so it stays NULL rather than defaulting to
     # a value that would read as a real 200 / non-stream.
     assert (rows["b"].http_status, rows["b"].stream) == (None, None)
